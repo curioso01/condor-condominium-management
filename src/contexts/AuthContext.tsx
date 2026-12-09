@@ -293,6 +293,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [memberships, user?.id]
   );
 
+  const isTransientAuthError = (err: any): boolean => {
+    const status = typeof err?.status === 'number' ? err.status : undefined;
+    if (status !== undefined && (status === 0 || status >= 500)) {
+      return true;
+    }
+    return /526|502|503|504|failed to fetch|networkerror|load failed|fetch|timeout|temporar/i.test(
+      String(err?.message || '')
+    );
+  };
+
   /**
    * Autenticação real via Supabase Auth.
    * Com Supabase configurado, uma senha incorreta SEMPRE resulta em acesso negado
@@ -303,10 +313,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(true);
       try {
         if (isSupabaseConfigured) {
-          const { data, error } = await supabase.auth.signInWithPassword({
+          let authRes = await supabase.auth.signInWithPassword({
             email: email.trim(),
             password,
           });
+
+          if (authRes.error && isTransientAuthError(authRes.error)) {
+            await new Promise((r) => setTimeout(r, 1500));
+            authRes = await supabase.auth.signInWithPassword({
+              email: email.trim(),
+              password,
+            });
+          }
+
+          const { data, error } = authRes;
 
           if (error || !data.user) {
             setIsLoading(false);

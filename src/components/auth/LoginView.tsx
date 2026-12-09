@@ -120,6 +120,24 @@ export const LoginView: React.FC = () => {
     setIsSubmitting(false);
 
     if (error) {
+      const status = typeof (error as any)?.status === 'number' ? (error as any).status : undefined;
+      const msg = String(error.message || '');
+      const isServerOrNetworkError =
+        (status !== undefined && (status === 0 || status >= 500)) ||
+        /526|502|503|504|failed to fetch|networkerror|load failed|network|timeout/i.test(msg);
+
+      if (isServerOrNetworkError) {
+        setFormError(
+          'O servidor de autenticação está temporariamente indisponível ou reconectando (erro de conexão). Aguarde alguns segundos e tente novamente.'
+        );
+        return;
+      }
+
+      if (status === 429 || /rate limit|too many/i.test(msg)) {
+        setFormError('Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.');
+        return;
+      }
+
       if (firstAccessAvailable && password.trim() === 'Condor@2026') {
         setTemporaryPassword(password.trim());
         setMode('first_access');
