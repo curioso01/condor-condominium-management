@@ -54,7 +54,7 @@ export const Logo: React.FC<LogoProps> = ({
       title="Condor — Gestão de Condomínios"
     >
       <div 
-        className={`${iconSizes[size]} rounded-2xl overflow-hidden shadow-pill border border-emerald-950/20 bg-[#0f172a] flex items-center justify-center transform group-hover:scale-105 transition-all duration-200 ring-1 ring-emerald-500/20`}
+        className={`${iconSizes[size]} rounded-2xl overflow-hidden shadow-pill border border-emerald-950/30 bg-[#0B382A] flex items-center justify-center transform group-hover:scale-105 transition-all duration-200 ring-1 ring-[#00D285]/25`}
       >
         <img 
           src={condorEmblem} 

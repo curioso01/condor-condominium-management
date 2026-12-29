@@ -1,0 +1,54 @@
+name: Supabase Keep-Alive (CondoGest SaaS)
+
+on:
+  schedule:
+    # Executa a cada 3 dias às 11:00 UTC (08:00 BRT) para manter o banco ativo
+    # bem abaixo do limite de 7 dias de pausa automática do plano gratuito.
+    - cron: '0 11 */3 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validar configuração de secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Secrets SUPABASE_URL e/ou SUPABASE_ANON_KEY não configurados."
+            exit 1
+          fi
+          echo "Secrets detectados corretamente."
+
+      - name: Ping Supabase Auth Health e PostgREST (PostgreSQL)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          BASE_URL="${SUPABASE_URL%/}"
+
+          AUTH_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            "${BASE_URL}/auth/v1/health")
+          echo "Auth health HTTP status: ${AUTH_STATUS}"
+          if [ "$AUTH_STATUS" -ne 200 ]; then
+            echo "::error::Falha no health check do Auth (HTTP ${AUTH_STATUS})."
+            exit 1
+          fi
+
+          DB_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            "${BASE_URL}/rest/v1/condominiums?select=id&limit=1")
+          echo "PostgREST DB ping HTTP status: ${DB_STATUS}"
+          if [ "$DB_STATUS" -ne 200 ]; then
+            echo "::error::Falha no ping de banco via PostgREST (HTTP ${DB_STATUS})."
+            exit 1
+          fi
+
+          echo "Keep-alive concluído com sucesso."
