@@ -183,11 +183,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     window.addEventListener('condor:units-updated', fetchOverviewData);
     window.addEventListener('condor:announcements-updated', fetchOverviewData);
     window.addEventListener('condor:packages-updated', fetchOverviewData);
+    window.addEventListener('condor:maintenance-updated', fetchOverviewData);
     return () => {
       cancelled = true;
       window.removeEventListener('condor:units-updated', fetchOverviewData);
       window.removeEventListener('condor:announcements-updated', fetchOverviewData);
       window.removeEventListener('condor:packages-updated', fetchOverviewData);
+      window.removeEventListener('condor:maintenance-updated', fetchOverviewData);
     };
   }, [currentCondominium?.id, currentCondominium?.name, currentCondominium?.cnpj, canAccessFinance, canAccessConcierge, isMorador]);
 
@@ -679,7 +681,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div>
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 aspect-square">
                     <Megaphone className="w-4 h-4" />
                   </div>
                   <div>

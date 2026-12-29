@@ -65,6 +65,11 @@ export const MaintenanceView: React.FC = () => {
 
   useEffect(() => {
     loadOrders();
+    const handleMaintenanceUpdated = () => {
+      void loadOrders();
+    };
+    window.addEventListener('condor:maintenance-updated', handleMaintenanceUpdated);
+    return () => window.removeEventListener('condor:maintenance-updated', handleMaintenanceUpdated);
   }, [loadOrders]);
 
   // Operational metrics for Card 1
@@ -260,15 +265,15 @@ export const MaintenanceView: React.FC = () => {
             </div>
             <div>
               <p className="font-bold">
-                {isSuperAdmin ? 'Tabela de ordens de serviço ainda não criada no Supabase' : 'Modo de Demonstração de Manutenção'}
+                {isSuperAdmin ? 'Tabela de ordens de serviço indisponível' : 'Sincronização de manutenção pendente'}
               </p>
               <p className="text-[11px] text-amber-700 dark:text-amber-300/80">
                 {isSuperAdmin ? (
                   <>
-                    Execute a migration <code className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 font-mono font-bold">20261006000001_maintenance_orders.sql</code> no SQL Editor do Supabase para ativar dados reais e persistência. Exibindo dados de demonstração.
+                    Verifique a migration <code className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 font-mono font-bold">20261006000001_maintenance_orders.sql</code> no Supabase para ativar o módulo.
                   </>
                 ) : (
-                  'Exibindo ordens de serviço e planos preventivos do condomínio.'
+                  'Não foi possível atualizar as ordens de serviço agora. Clique em Recarregar para tentar novamente.'
                 )}
               </p>
             </div>
@@ -318,7 +323,7 @@ export const MaintenanceView: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-soft flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total de Chamados</span>
-            <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0 aspect-square">
               <Wrench className="w-4 h-4" />
             </div>
           </div>
@@ -333,7 +338,7 @@ export const MaintenanceView: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-soft flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Prioridade Máxima</span>
-            <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 aspect-square">
               <AlertCircle className="w-4 h-4" />
             </div>
           </div>
@@ -350,7 +355,7 @@ export const MaintenanceView: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-soft flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Preventivas em Dia</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 aspect-square">
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
@@ -365,7 +370,7 @@ export const MaintenanceView: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-soft flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Taxa de Conclusão</span>
-            <div className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 aspect-square">
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>

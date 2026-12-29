@@ -266,7 +266,7 @@ export const ReservationCalendar: React.FC<ReservationCalendarProps> = ({
               title="Cadastrar Novo Espaço Comum"
             >
               <Plus className="w-3.5 h-3.5 text-emerald-400" />
-              <span>+ Novo Espaço</span>
+              <span>Novo Espaço</span>
             </button>
           )}
         </div>

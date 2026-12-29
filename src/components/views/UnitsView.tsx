@@ -300,7 +300,7 @@ export const UnitsView: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
+            <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
               Unidades e Moradores
             </h2>
             <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full border border-slate-200">
@@ -355,11 +355,11 @@ export const UnitsView: React.FC = () => {
                 <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider bg-emerald-50 px-2.5 py-0.5 rounded-full">
                   Censo Operacional Real
                 </span>
-                <h2 className="text-lg font-bold text-slate-900 mt-1 truncate max-w-[220px]">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-1 truncate max-w-[220px]">
                   {currentCondominium?.name || 'Condomínio'}
                 </h2>
               </div>
-              <div className="w-9 h-9 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-600">
+              <div className="w-9 h-9 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 aspect-square">
                 <Users className="w-5 h-5 text-emerald-600" />
               </div>
             </div>
@@ -572,7 +572,7 @@ export const UnitsView: React.FC = () => {
               <span className="text-[10px] font-bold tracking-wider text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2.5 py-1 rounded-full uppercase">
                 Perfil de Posse
               </span>
-              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-emerald-400">
+              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-emerald-400 shrink-0 aspect-square">
                 <Layers className="w-4 h-4" />
               </div>
             </div>
@@ -618,7 +618,7 @@ export const UnitsView: React.FC = () => {
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Diretório de Unidades</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Diretório de Unidades</h2>
               <p className="text-xs text-slate-400">Consulte ocupantes, veículos autorizados e adimplência</p>
             </div>
             {/* Filter Pills (Dinâmicos pelos blocos reais do condomínio + status de ocupação) */}
@@ -818,7 +818,7 @@ export const UnitsView: React.FC = () => {
                         </div>
                       )}
                       <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                           isSelected
                             ? isVacant
                               ? 'bg-amber-500 text-white'
@@ -878,7 +878,7 @@ export const UnitsView: React.FC = () => {
                   </div>
                   <button
                     onClick={() => setIsDetailsModalOpen(true)}
-                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 transition-colors cursor-pointer shrink-0"
                     title="Ver Ficha Completa"
                     aria-label="Ver Ficha Completa da Unidade"
                   >

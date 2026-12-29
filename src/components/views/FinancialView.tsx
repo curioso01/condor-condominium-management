@@ -8,7 +8,7 @@ import { Badge } from '../ui/Badge';
 import { EmptyState } from '../ui/EmptyState';
 import { Skeleton } from '../ui/Skeleton';
 import { DynamicTelemetryChart } from '../common/DynamicTelemetryChart';
-import { CheckCircle2, AlertCircle, Database, RefreshCw, FileText, Sliders, Edit, Plus, Download, Landmark, AlertTriangle, FileSpreadsheet } from 'lucide-react';
+import { CheckCircle2, Check, AlertCircle, Database, RefreshCw, FileText, Sliders, Edit, Plus, Download, Landmark, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import { financialDataService, type ReserveFundData, type OperationalExpense, type AiDiagnosisData } from '../../services/financialDataService';
 import { bankAccountService, isValidPixKeyConfigured, type CondominiumBankSettings } from '../../services/bankAccountService';
 import { BoletoModal, type BoletoInvoiceData } from './BoletoModal';
@@ -23,15 +23,16 @@ export interface FinancialViewProps {
 }
 
 export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) => {
-  const { currentCondominium, isSuperAdmin, isSindico } = useAuth();
-  const canManageFinancial = isSuperAdmin || isSindico;
+  const { currentCondominium, isSuperAdmin, isSindico, canAccessFinance } = useAuth();
+  const canManageBankSettings = isSuperAdmin || isSindico;
+  const canManageFinancial = isSuperAdmin || isSindico || canAccessFinance;
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isMockMode, setIsMockMode] = useState(false);
   const [tableMissing, setTableMissing] = useState(false);
-  const [blockFilter, setBlockFilter] = useState<'Todos' | 'Bloco A' | 'Bloco B' | 'Atrasados'>('Todos');
+  const [blockFilter, setBlockFilter] = useState<string>('Todos');
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([]);
   const [copiedPixId, setCopiedPixId] = useState<string | null>(null);
   const [busyInvoiceId, setBusyInvoiceId] = useState<string | null>(null);
@@ -119,13 +120,23 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
     loadData();
   }, [loadData]);
 
+  // Blocos reais presentes no condomínio/cobranças
+  const dynamicBlocks = useMemo(() => {
+    const base = unitService.getConsolidatedBlocks(currentCondominium?.blocks, units);
+    const set = new Set<string>(base);
+    invoices.forEach((inv) => {
+      const b = String(inv.block || '').trim();
+      if (b) set.add(b);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [currentCondominium?.blocks, units, invoices]);
+
   // Filtered dataset for table
   const filteredInvoices = useMemo(() => {
     return invoices.filter((inv) => {
-      if (blockFilter === 'Bloco A') return inv.block === 'Bloco A';
-      if (blockFilter === 'Bloco B') return inv.block === 'Bloco B';
+      if (blockFilter === 'Todos') return true;
       if (blockFilter === 'Atrasados') return inv.status === 'overdue';
-      return true;
+      return inv.block === blockFilter;
     });
   }, [invoices, blockFilter]);
 
@@ -424,17 +435,17 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
   return (
     <div className="flex flex-col gap-5 pb-6 min-w-0" data-purpose="financial-view">
       {/* Top Banner / Pill Tabs */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-4 py-1">
-        <div>
-          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 py-1">
+        <div className="min-w-0">
+          <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
             Gestão Financeira & Arrecadação
           </h2>
-          <p className="text-xs text-slate-500 font-medium">
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
             Conciliação bancária automática, controle de inadimplência e régua inteligente
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {canManageFinancial && (
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+          {canManageBankSettings && (
             <button
               type="button"
               onClick={() => {
@@ -447,39 +458,42 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                 );
                 onOpenSettings?.('banco');
               }}
-              className="px-3.5 py-2 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-600 dark:hover:border-emerald-500 shadow-xs transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+              className="px-3 py-2.5 sm:px-3.5 sm:py-2 rounded-2xl sm:rounded-full text-[11px] sm:text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-600 dark:hover:border-emerald-500 shadow-xs transition-all flex items-center justify-center gap-1.5 text-center leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
               title="Configurar banco de recebimento dos boletos e chave Pix"
             >
-              <Landmark className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Landmark className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>Banco de Recebimento</span>
             </button>
           )}
-          <button 
+          <button
             type="button"
             onClick={() => setIsReportsModalOpen(true)}
-            className="px-4 py-2 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+            className="px-3 py-2.5 sm:px-4 sm:py-2 rounded-2xl sm:rounded-full text-[11px] sm:text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs transition-all flex items-center justify-center gap-1.5 text-center leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            Relatórios
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Relatórios</span>
           </button>
-          <button 
+          <button
             type="button"
             onClick={handleExportBalancete}
-            className="px-4 py-2 rounded-full text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+            className="px-3 py-2.5 sm:px-4 sm:py-2 rounded-2xl sm:rounded-full text-[11px] sm:text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs transition-all flex items-center justify-center gap-1.5 text-center leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
-            Exportar Balancete
+            <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Exportar Balancete</span>
           </button>
-          <button 
-            type="button"
-            onClick={() => {
-              setModalInitialSelection('all');
-              setIsCreateModalOpen(true);
-            }}
-            className="px-4 py-2 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-pill hover:bg-emerald-700 transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
-          >
-            <span>+</span> Emitir Boletos em Lote
-          </button>
+          {canManageFinancial && (
+            <button
+              type="button"
+              onClick={() => {
+                setModalInitialSelection('all');
+                setIsCreateModalOpen(true);
+              }}
+              className="px-3 py-2.5 sm:px-4 sm:py-2 rounded-2xl sm:rounded-full text-[11px] sm:text-xs font-bold bg-emerald-600 text-white shadow-pill hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5 text-center leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Emitir Boletos em Lote</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -516,7 +530,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
       )}
 
       {/* Alerta se a síndica ainda não cadastrou a chave Pix deste condomínio */}
-      {canManageFinancial && !isPixReady && (
+      {canManageBankSettings && !isPixReady && (
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -546,15 +560,15 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
             </div>
             <div>
               <p className="font-bold">
-                {isSuperAdmin ? 'Tabela de cobranças ainda não criada no Supabase' : 'Modo de Demonstração Financeira'}
+                {isSuperAdmin ? 'Tabela de cobranças indisponível no momento' : 'Sincronização financeira pendente'}
               </p>
               <p className="text-[11px] text-amber-700 dark:text-amber-300/80">
                 {isSuperAdmin ? (
                   <>
-                    Execute a migration <code className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 font-mono font-bold">20261005000003_invoices.sql</code> no SQL Editor do Supabase para ativar dados reais e persistência. Exibindo dados de demonstração.
+                    Verifique a migration <code className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 font-mono font-bold">20261005000003_invoices.sql</code> no Supabase para ativar o módulo de cobranças.
                   </>
                 ) : (
-                  'Exibindo dados e demonstrações do condomínio. As alterações são salvas para consulta nesta sessão.'
+                  'Não foi possível sincronizar os lançamentos financeiros agora. Clique em Recarregar para tentar novamente.'
                 )}
               </p>
             </div>
@@ -584,29 +598,29 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                 <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                   Arrecadação Mensal
                 </h3>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl font-extrabold text-slate-900 tracking-tight tabular-nums">
+                <div className="flex items-baseline gap-2 flex-wrap mt-1">
+                  <span className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums">
                     {stats.totalAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                   </span>
-                  <span className="inline-flex items-center text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full tabular-nums">
+                  <span className="inline-flex items-center text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full tabular-nums">
                     {stats.rate}% liquidado
                   </span>
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center text-emerald-600 shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"></path></svg>
               </div>
             </div>
 
             {/* Progress breakdown */}
             <div className="my-6">
-              <div className="flex items-center justify-between text-xs font-semibold mb-2">
-                <span className="text-slate-600">Taxa de Liquidação de Boletos</span>
-                <span className="font-extrabold text-slate-900 tabular-nums">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold mb-2">
+                <span className="text-slate-600 dark:text-slate-300">Taxa de Liquidação de Boletos</span>
+                <span className="font-extrabold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
                   {stats.rate}% <span className="text-slate-400 font-normal">({stats.paidCount}/{stats.totalCount} aptos)</span>
                 </span>
               </div>
-              <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex gap-1 p-0.5">
+              <div className="h-3 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex gap-1 p-0.5">
                 <div
                   className="h-full bg-emerald-600 rounded-full transition-all"
                   style={{ width: `${stats.totalAmount > 0 ? (stats.paidAmount / stats.totalAmount) * 100 : 0}%` }}
@@ -623,18 +637,18 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                   title="Inadimplência"
                 ></div>
               </div>
-              <div className="flex items-center justify-between mt-3 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-3 text-[11px] text-slate-500 dark:text-slate-400">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-600" aria-hidden="true"></span>
-                  <span>Em dia: <b className="tabular-nums">{stats.paidAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b></span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" aria-hidden="true"></span>
+                  <span>Em dia: <b className="tabular-nums text-slate-700 dark:text-slate-200">{stats.paidAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b></span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true"></span>
-                  <span>A Vencer: <b className="tabular-nums">{stats.pendingAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b></span>
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true"></span>
+                  <span>A Vencer: <b className="tabular-nums text-slate-700 dark:text-slate-200">{stats.pendingAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b></span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-rose-500" aria-hidden="true"></span>
-                  <span>Atraso: <b className="tabular-nums">{stats.overdueAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b></span>
+                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true"></span>
+                  <span>Atraso: <b className="tabular-nums text-slate-700 dark:text-slate-200">{stats.overdueAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</b></span>
                 </div>
               </div>
             </div>
@@ -725,7 +739,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
             </div>
           </div>
 
-          <div className="flex items-center gap-3 pt-2 relative z-10">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 relative z-10">
             <button 
               type="button"
               onClick={() => setIsReserveModalOpen(true)}
@@ -797,7 +811,14 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
               onClick={() => setIsAiModalOpen(true)}
               className="px-4 py-2 bg-white hover:bg-emerald-50 text-teal-900 dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 font-bold rounded-full text-xs shadow-md transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 cursor-pointer"
             >
-              {aiDiagnosis.smartRuleActive ? '✓ Régua Ativada' : 'Ativar régua inteligente →'}
+              {aiDiagnosis.smartRuleActive ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>Régua Ativada</span>
+                </>
+              ) : (
+                <span>Ativar régua inteligente →</span>
+              )}
             </button>
           </div>
         </section>
@@ -824,7 +845,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                 >
                   <Plus className="w-4 h-4" />
                 </button>
-                <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-xs">
+                <div className="w-9 h-9 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs shrink-0 aspect-square">
                   {budgetPct}%
                 </div>
               </div>
@@ -921,26 +942,26 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-slate-900 tracking-tight">Cobranças & Pix Recentes</h3>
-                <span className="bg-slate-100 text-slate-600 text-xs px-2.5 py-0.5 rounded-full font-bold tabular-nums">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">Cobranças & Pix Recentes</h3>
+                <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs px-2.5 py-0.5 rounded-full font-bold tabular-nums shrink-0">
                   {filteredInvoices.length} emissões
                 </span>
               </div>
               <p className="text-xs font-medium text-slate-400 mt-0.5">Cobranças via Pix oficial (chave cadastrada pelo condomínio) com controle de baixa manual auditada</p>
             </div>
             
-            {/* Filter Pills + Primary Action */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="bg-slate-100 p-1 rounded-full flex items-center gap-1 text-xs" role="group" aria-label="Filtro de boletos por bloco ou status">
-                {(['Todos', 'Bloco A', 'Bloco B', 'Atrasados'] as const).map((b) => (
+            {/* Filter Pills (Dinâmicos pelos blocos reais) + Primary Action */}
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl sm:rounded-full flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filtro de boletos por bloco ou status">
+                {(['Todos', ...dynamicBlocks, 'Atrasados']).map((b) => (
                   <button
                     key={b}
                     type="button"
                     onClick={() => setBlockFilter(b)}
-                    className={`px-3 py-1 rounded-full font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    className={`px-3 py-1 rounded-full font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer whitespace-nowrap ${
                       blockFilter === b
-                        ? 'bg-white text-slate-900 shadow-sm font-bold'
-                        : 'text-slate-500 hover:text-slate-900'
+                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm font-bold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     {b}
@@ -953,9 +974,10 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                   setModalInitialSelection('none');
                   setIsCreateModalOpen(true);
                 }}
-                className="px-4 py-2 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-pill hover:bg-emerald-700 transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                className="px-4 py-2 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-pill hover:bg-emerald-700 transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer shrink-0"
               >
-                <span>+</span> Nova Cobrança Extra
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>Nova Cobrança Extra</span>
               </button>
             </div>
           </div>
@@ -1063,7 +1085,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-3">
-                            <div className={`w-8 h-8 rounded-xl border flex items-center justify-center font-bold text-xs shadow-sm ${
+                            <div className={`w-8 h-8 rounded-xl border flex items-center justify-center font-bold text-xs shadow-sm shrink-0 aspect-square ${
                               isOverdue 
                                 ? 'bg-white dark:bg-slate-800 border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400' 
                                 : 'bg-white dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-200'
@@ -1096,8 +1118,24 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                         <td className="py-3 px-4 text-center">
                           <button
                             type="button"
-                            onClick={() => handleCopyPix(inv.id, inv.pixCode ?? `CONDOR-PIX-SIMULADO:${inv.id}:${inv.amount.toFixed(2)}`)}
-                            title="Código Pix simulado (sem integração bancária)"
+                            onClick={() => {
+                              if (inv.pixCode) {
+                                handleCopyPix(inv.id, inv.pixCode);
+                              } else {
+                                setSelectedBoletoInvoice({
+                                  id: inv.id,
+                                  unitNumber: inv.unitNumber,
+                                  block: inv.block,
+                                  residentName: inv.residentName,
+                                  description: inv.description,
+                                  dueDate: inv.dueDate,
+                                  amount: inv.amount,
+                                  documentNumber: inv.id,
+                                });
+                                setIsBoletoModalOpen(true);
+                              }
+                            }}
+                            title="Copiar código Pix BACEN da cobrança"
                             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-600 dark:hover:border-emerald-500 text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                           >
                             <svg className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4C2.9 1 2 1.9 2 3V17H4V3H16V1ZM19 5H8C6.9 5 6 5.9 6 7V21C6 22.1 6.9 23 8 23H19C20.1 23 21 22.1 21 21V7C21 5.9 20.1 5H19ZM19 21H8V7H19V21Z"></path></svg>
@@ -1167,7 +1205,10 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
                                 )}
                               </>
                             ) : (
-                              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Pago ✓</span>
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                <span>Pago</span>
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                              </span>
                             )}
                           </div>
                         </td>
@@ -1185,7 +1226,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({ onOpenSettings }) 
               Mostrando <b className="tabular-nums">{filteredInvoices.length}</b> de <b className="tabular-nums">{invoices.length}</b> boletos gerados
             </span>
             {isMockMode && (
-              <span className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">Dados de demonstração</span>
+              <span className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">Reconectando ao banco</span>
             )}
           </div>
         </section>
