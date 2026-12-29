@@ -7,7 +7,6 @@ import {
   Volume2,
   VolumeX,
   RotateCcw,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
   ArrowRight,
@@ -249,14 +248,6 @@ function splitSpeechChunks(cleanText: string, maxLen = 200): string[] {
   return chunks;
 }
 
-function getProviderBadgeLabel(provider?: string | null): string {
-  if (!provider) return 'LGPD Shield';
-  if (provider === 'groq') return 'Groq • LGPD';
-  if (provider === 'openrouter') return 'OpenRouter • LGPD';
-  if (provider === 'gemini') return 'Gemini • LGPD';
-  return `${provider} • LGPD`;
-}
-
 function pickSupportedAudioMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
@@ -306,7 +297,6 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [audioErrorNeedsReload, setAudioErrorNeedsReload] = useState(false);
-  const [activeProvider, setActiveProvider] = useState<string | null>(null);
 
   // Estado de gravação de áudio
   const [isRecording, setIsRecording] = useState(false);
@@ -353,22 +343,6 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
       // ignore
     }
   }, []);
-
-  // Persona explícita por currentRole (evita que isPorteiro=true para Admin/Síndico mostre "Portaria")
-  const personaTitle = useMemo(() => {
-    switch (currentRole) {
-      case 'superadmin':
-        return 'Copiloto do Administrador';
-      case 'sindico':
-        return 'Copiloto da Síndica';
-      case 'subsindico':
-        return 'Copiloto do Sub-Síndico';
-      case 'porteiro':
-        return 'Copiloto da Portaria';
-      default:
-        return 'Assistente do Morador';
-    }
-  }, [currentRole]);
 
   const quickPrompts = useMemo(() => {
     if (isMoradorRole) {
@@ -660,7 +634,6 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
       });
 
       setIsThinking(false);
-      if (res.provider) setActiveProvider(res.provider);
 
       const assistantMsg: AssistantMessage = {
         id: `a-${Date.now()}`,
@@ -1012,12 +985,12 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
 
   return (
     <>
-      {/* Botão Flutuante Condor AI Orb */}
+      {/* Botão Flutuante Condor IA Orb */}
       {!isOpen && (
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          aria-label="Abrir assistente Condor AI"
+          aria-label="Abrir assistente Condor IA"
           className="fixed bottom-24 xl:bottom-6 right-4 xl:right-6 z-40 group flex items-center gap-2.5 pl-3 pr-4 py-2.5 rounded-full bg-[#0B382A] hover:bg-[#0e4a38] text-white shadow-xl border border-[#00D285]/40 transition-all hover:scale-[1.03] active:scale-[0.98] cursor-pointer"
         >
           <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#00D285]/20 text-[#00D285]">
@@ -1025,18 +998,18 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
             <Sparkles className="w-4 h-4 relative" />
           </span>
           <span className="text-left leading-tight hidden sm:block">
-            <span className="block text-xs font-extrabold tracking-tight text-white">Condor AI</span>
+            <span className="block text-xs font-extrabold tracking-tight text-white">Condor IA</span>
             <span className="block text-[10px] font-medium text-[#00D285]">Assistente ativo</span>
           </span>
         </button>
       )}
 
-      {/* Painel Conversacional Condor AI */}
+      {/* Painel Conversacional Condor IA */}
       {isOpen && (
         <div
           role="dialog"
           aria-modal="false"
-          aria-label="Condor AI — Assistente Pessoal"
+          aria-label="Condor IA — Assistente Pessoal"
           className="fixed inset-x-3 bottom-24 xl:inset-x-auto xl:bottom-6 xl:right-6 xl:w-[420px] max-h-[82vh] h-[610px] z-40 flex flex-col bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
         >
           {/* Fixed Header */}
@@ -1045,18 +1018,7 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
               <div className="w-9 h-9 rounded-2xl bg-[#00D285]/20 border border-[#00D285]/40 flex items-center justify-center text-[#00D285] shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="text-sm font-extrabold tracking-tight truncate">Condor AI</h2>
-                  <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[#00D285]/15 text-[#00D285] border border-[#00D285]/30 inline-flex items-center gap-1 shrink-0">
-                    <ShieldCheck className="w-2.5 h-2.5" />
-                    {getProviderBadgeLabel(activeProvider)}
-                  </span>
-                </div>
-                <p className="text-[11px] text-emerald-100/80 truncate">
-                  {personaTitle} • {currentCondominium.name}
-                </p>
-              </div>
+              <h2 className="text-sm font-extrabold tracking-tight truncate">Condor IA</h2>
             </div>
 
             <div className="flex items-center gap-0.5 shrink-0">
@@ -1109,7 +1071,7 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
                   stopVoiceRecording();
                   setIsOpen(false);
                 }}
-                aria-label="Fechar Condor AI"
+                aria-label="Fechar Condor IA"
                 className="w-8 h-8 rounded-full flex items-center justify-center text-emerald-100/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1122,14 +1084,14 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
             <div className="px-4 py-3 bg-emerald-50/80 dark:bg-slate-800 border-b border-emerald-200/70 dark:border-slate-700 space-y-2.5 text-xs shrink-0 animate-fadeIn">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-900 dark:text-slate-100">
-                  Voz &amp; Tom do Condor AI
+                  Voz &amp; Tom do Condor IA
                 </span>
                 <button
                   type="button"
                   onClick={() =>
                     speakMessage(
                       'voice-test',
-                      `Olá! Eu sou o Condor AI, seu assistente de gestão em ${currentCondominium.name}.`
+                      `Olá! Eu sou o Condor IA, seu assistente de gestão em ${currentCondominium.name}.`
                     )
                   }
                   className="px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
@@ -1279,10 +1241,6 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
                       ? 'Consulto seus boletos, encomendas com PIN, horários livres dos espaços e comunicados em tempo real — com total isolamento da sua unidade.'
                       : 'Consulto dados vivos do condomínio (unidades ocupadas/vazias, financeiro, reservas, manutenção e portaria) e preparo comunicados ou OS para você confirmar com 1 clique.'}
                   </p>
-                  <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-full">
-                    <ShieldCheck className="w-3 h-3 shrink-0" />
-                    <span>Escudo LGPD ativo: CPF, e-mail e telefone são mascarados</span>
-                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1471,8 +1429,8 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
               type="button"
               onClick={toggleVoiceInput}
               disabled={isThinking || isTranscribing}
-              title={isRecording ? 'Parar e enviar áudio' : 'Gravar áudio para o Condor AI'}
-              aria-label={isRecording ? 'Parar e enviar áudio' : 'Gravar áudio para o Condor AI'}
+              title={isRecording ? 'Parar e enviar áudio' : 'Gravar áudio para o Condor IA'}
+              aria-label={isRecording ? 'Parar e enviar áudio' : 'Gravar áudio para o Condor IA'}
               className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer disabled:opacity-50 ${
                 isRecording
                   ? 'bg-rose-600 text-white animate-pulse shadow-md'
@@ -1496,7 +1454,7 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 disabled={isThinking || isTranscribing}
-                placeholder={isTranscribing ? 'Transcrevendo áudio...' : 'Pergunte ou peça algo ao Condor AI...'}
+                placeholder={isTranscribing ? 'Transcrevendo áudio...' : 'Pergunte ou peça algo ao Condor IA...'}
                 className="flex-1 min-w-0 h-10 px-4 rounded-full bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none transition"
               />
             )}
