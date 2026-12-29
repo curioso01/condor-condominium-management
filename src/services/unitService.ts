@@ -9,7 +9,11 @@ export interface CreateUnitInput {
   identifier: string;
   block: string;
   floor?: number | null;
+  occupancyStatus?: 'occupied' | 'vacant';
   ownerName?: string;
+  ownerEmail?: string;
+  ownerPhone?: string;
+  ownerCpf?: string;
   contactName?: string;
   residentType?: 'Proprietário' | 'Inquilino';
   parkingSpot?: string;
@@ -44,9 +48,52 @@ function saveDemoUnits(condominiumId: string, units: UIUnit[]): void {
 }
 
 export function mapDbUnitToUI(dbUnit: DbUnit, extra?: Partial<CreateUnitInput>): UIUnit {
+  const rawOccupancy = extra?.occupancyStatus ?? dbUnit.occupancy_status;
+  const rawOwnerName = (extra?.ownerName !== undefined ? extra.ownerName : dbUnit.owner_name) || '';
+  const rawContactName = (extra?.contactName !== undefined ? extra.contactName : (dbUnit as any).contact_name) || '';
+  const isVacant =
+    rawOccupancy === 'vacant' ||
+    (!rawOwnerName.trim() && !rawContactName.trim() && rawOccupancy !== 'occupied');
+
+  if (isVacant) {
+    return {
+      id: dbUnit.id,
+      number: dbUnit.identifier,
+      block: dbUnit.block,
+      tower: dbUnit.block,
+      occupancyStatus: 'vacant',
+      ownerName: '',
+      ownerEmail: '',
+      ownerPhone: '',
+      ownerCpf: '',
+      contactName: 'Apartamento Vazio',
+      residentType: (dbUnit.resident_type as 'Proprietário' | 'Inquilino') || 'Proprietário',
+      avatarUrl: '',
+      bioSyncActive: false,
+      bioSyncCount: '0/0',
+      financialStatus: 'Unidade Vazia',
+      parkingSpot:
+        extra?.parkingSpot !== undefined
+          ? extra.parkingSpot
+          : dbUnit.parking_spot || 'Não informada',
+      hasPet: false,
+      status: 'Vago',
+      squareMeters: extra?.squareMeters ?? Number(dbUnit.square_meters ?? 0),
+      residentsCount: 0,
+      vehicleModel:
+        extra?.vehicleModel !== undefined
+          ? extra.vehicleModel
+          : dbUnit.vehicle_model || 'Não informado',
+      vehiclePlate:
+        extra?.vehiclePlate !== undefined
+          ? extra.vehiclePlate
+          : dbUnit.vehicle_plate || '—',
+      members: [],
+    };
+  }
+
   const ownerName =
-    extra?.ownerName ||
-    dbUnit.owner_name ||
+    rawOwnerName.trim() ||
     `Unidade ${dbUnit.identifier} (${dbUnit.block})`;
 
   const residentType: 'Proprietário' | 'Inquilino' =
@@ -71,10 +118,13 @@ export function mapDbUnitToUI(dbUnit: DbUnit, extra?: Partial<CreateUnitInput>):
     number: dbUnit.identifier,
     block: dbUnit.block,
     tower: dbUnit.block,
+    occupancyStatus: 'occupied',
     ownerName,
+    ownerEmail: extra?.ownerEmail ?? dbUnit.owner_email ?? '',
+    ownerPhone: extra?.ownerPhone ?? dbUnit.owner_phone ?? '',
+    ownerCpf: extra?.ownerCpf ?? dbUnit.owner_cpf ?? '',
     contactName:
-      extra?.contactName ||
-      (dbUnit as any).contact_name ||
+      rawContactName.trim() ||
       `${ownerName.split(' ')[0]} • ${residentType}`,
     residentType,
     avatarUrl: '',
@@ -85,7 +135,7 @@ export function mapDbUnitToUI(dbUnit: DbUnit, extra?: Partial<CreateUnitInput>):
     hasPet,
     status: 'Ativo',
     squareMeters: extra?.squareMeters ?? Number(dbUnit.square_meters ?? 0),
-    residentsCount: extra?.residentsCount ?? Number(dbUnit.residents_count ?? 1),
+    residentsCount: extra?.residentsCount ?? Math.max(1, Number(dbUnit.residents_count ?? 1)),
     vehicleModel:
       extra?.vehicleModel !== undefined
         ? extra.vehicleModel
@@ -204,22 +254,29 @@ export const unitService = {
     }
 
     try {
+      const isVacant = input.occupancyStatus === 'vacant';
       const extendedPayload = {
         condominium_id: input.condominium_id,
         identifier: input.identifier.trim(),
         block: input.block.trim(),
-        floor: input.floor,
-        owner_name: input.ownerName?.trim() || null,
-        contact_name: input.ownerName?.trim()
+        floor: input.floor ?? null,
+        occupancy_status: isVacant ? 'vacant' : 'occupied',
+        owner_name: isVacant ? null : input.ownerName?.trim() || null,
+        contact_name: isVacant
+          ? null
+          : input.ownerName?.trim()
           ? `${input.ownerName.trim().split(' ')[0]} • ${input.residentType || 'Proprietário'}`
           : null,
+        owner_email: isVacant ? null : input.ownerEmail?.trim().toLowerCase() || null,
+        owner_phone: isVacant ? null : input.ownerPhone?.trim() || null,
+        owner_cpf: isVacant ? null : input.ownerCpf?.trim() || null,
         resident_type: input.residentType || 'Proprietário',
         parking_spot: input.parkingSpot?.trim() || null,
-        has_pet: Boolean(input.hasPet),
+        has_pet: isVacant ? false : Boolean(input.hasPet),
         vehicle_model: input.vehicleModel?.trim() || null,
         vehicle_plate: input.vehiclePlate?.trim() || null,
         square_meters: input.squareMeters ?? 92,
-        residents_count: input.residentsCount ?? 1,
+        residents_count: isVacant ? 0 : Math.max(1, input.residentsCount ?? 1),
       };
 
       let { data, error } = await (supabase.from('units') as any)
@@ -339,6 +396,10 @@ export const unitService = {
     phone?: string;
     cpf?: string;
     email?: string;
+    parkingSpot?: string;
+    vehicleModel?: string;
+    vehiclePlate?: string;
+    squareMeters?: number;
   }): Promise<{ data: UIUnit | null; error: { message: string } | null }> {
     const cleanIdentifier = input.identifier.replace(/\s*\(.*?\)\s*/g, '').trim() || '101';
     const cleanBlock = input.block.trim() || 'Bloco A';
@@ -355,11 +416,41 @@ export const unitService = {
       if (existingIndex >= 0) {
         const updatedUnit: UIUnit = {
           ...current[existingIndex],
+          occupancyStatus: 'occupied',
           ownerName: input.residentName.trim(),
+          ownerEmail: input.email?.trim().toLowerCase() || '',
+          ownerPhone: input.phone?.trim() || '',
+          ownerCpf: input.cpf?.trim() || '',
           contactName: `${input.residentName.trim().split(' ')[0]} • ${input.residentType}`,
           residentType: input.residentType,
           hasPet: input.hasPet,
+          residentsCount: Math.max(1, current[existingIndex].residentsCount || 1),
+          bioSyncActive: true,
+          bioSyncCount: '1/1',
+          financialStatus:
+            current[existingIndex].financialStatus === 'Unidade Vazia'
+              ? 'Condomínio em Dia'
+              : current[existingIndex].financialStatus,
           status: 'Ativo',
+          parkingSpot: input.parkingSpot?.trim() || current[existingIndex].parkingSpot,
+          vehicleModel: input.vehicleModel?.trim() || current[existingIndex].vehicleModel,
+          vehiclePlate: input.vehiclePlate?.trim() || current[existingIndex].vehiclePlate,
+          members: [
+            {
+              id: `mem-${current[existingIndex].id}`,
+              name: input.residentName.trim(),
+              role: input.residentType,
+              initials: input.residentName
+                .trim()
+                .split(' ')
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join('')
+                .toUpperCase(),
+              bioSyncActive: true,
+              isMainContact: true,
+            },
+          ],
         };
         const updatedList = [...current];
         updatedList[existingIndex] = updatedUnit;
@@ -372,9 +463,17 @@ export const unitService = {
         identifier: cleanIdentifier,
         block: cleanBlock,
         floor: inferredFloor,
+        occupancyStatus: 'occupied',
         ownerName: input.residentName.trim(),
+        ownerEmail: input.email?.trim().toLowerCase(),
+        ownerPhone: input.phone?.trim(),
+        ownerCpf: input.cpf?.trim(),
         residentType: input.residentType,
         hasPet: input.hasPet,
+        parkingSpot: input.parkingSpot?.trim(),
+        vehicleModel: input.vehicleModel?.trim(),
+        vehiclePlate: input.vehiclePlate?.trim(),
+        squareMeters: input.squareMeters,
       });
     }
 
@@ -383,16 +482,27 @@ export const unitService = {
     }
 
     try {
-      const payload = {
+      const payload: Record<string, any> = {
         condominium_id: input.condominium_id,
         identifier: cleanIdentifier,
         block: cleanBlock,
         floor: inferredFloor,
+        occupancy_status: 'occupied',
         owner_name: input.residentName.trim(),
         contact_name: `${input.residentName.trim().split(' ')[0]} • ${input.residentType}`,
+        owner_email: input.email?.trim().toLowerCase() || null,
+        owner_phone: input.phone?.trim() || null,
+        owner_cpf: input.cpf?.trim() || null,
         resident_type: input.residentType,
         has_pet: input.hasPet,
+        residents_count: 1,
       };
+      if (input.parkingSpot?.trim()) payload.parking_spot = input.parkingSpot.trim();
+      if (input.vehicleModel?.trim()) payload.vehicle_model = input.vehicleModel.trim();
+      if (input.vehiclePlate?.trim()) payload.vehicle_plate = input.vehiclePlate.trim();
+      if (input.squareMeters !== undefined && input.squareMeters > 0) {
+        payload.square_meters = input.squareMeters;
+      }
 
       const { data, error } = await (supabase.from('units') as any)
         .upsert(payload, { onConflict: 'condominium_id,block,identifier' })
@@ -407,7 +517,11 @@ export const unitService = {
       }
 
       const mapped = mapDbUnitToUI(data as DbUnit, {
+        occupancyStatus: 'occupied',
         ownerName: input.residentName.trim(),
+        ownerEmail: input.email?.trim().toLowerCase(),
+        ownerPhone: input.phone?.trim(),
+        ownerCpf: input.cpf?.trim(),
         residentType: input.residentType,
         hasPet: input.hasPet,
       });
@@ -417,6 +531,255 @@ export const unitService = {
       return {
         data: null,
         error: { message: err?.message || 'Erro ao atualizar unidade no Supabase.' },
+      };
+    }
+  },
+
+  /**
+   * Marca uma unidade existente como Vazia / Desocupada preservando o apartamento no mapa do prédio.
+   */
+  async markUnitVacant(
+    unitId: string,
+    condominiumId: string
+  ): Promise<{ error: { message: string } | null }> {
+    if (isDemoSessionActive()) {
+      const current = loadDemoUnits(condominiumId);
+      const next = current.map((u) =>
+        u.id === unitId
+          ? {
+              ...u,
+              occupancyStatus: 'vacant' as const,
+              ownerName: '',
+              ownerEmail: '',
+              ownerPhone: '',
+              ownerCpf: '',
+              contactName: 'Apartamento Vazio',
+              hasPet: false,
+              residentsCount: 0,
+              bioSyncActive: false,
+              bioSyncCount: '0/0',
+              financialStatus: 'Unidade Vazia' as const,
+              status: 'Vago',
+              members: [],
+            }
+          : u
+      );
+      saveDemoUnits(condominiumId, next);
+      window.dispatchEvent(new CustomEvent('condor:units-updated'));
+      return { error: null };
+    }
+
+    if (!isSupabaseConfigured) {
+      return { error: { message: 'Supabase não configurado.' } };
+    }
+
+    try {
+      const { error } = await (supabase.from('units') as any)
+        .update({
+          occupancy_status: 'vacant',
+          owner_name: null,
+          contact_name: null,
+          owner_email: null,
+          owner_phone: null,
+          owner_cpf: null,
+          residents_count: 0,
+          has_pet: false,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', unitId)
+        .eq('condominium_id', condominiumId);
+
+      if (error) {
+        return { error: { message: error.message } };
+      }
+
+      await auditService.log({
+        condominiumId,
+        action: 'UNIT_MARKED_VACANT',
+        entityTable: 'units',
+        entityId: unitId,
+      });
+
+      window.dispatchEvent(new CustomEvent('condor:units-updated'));
+      return { error: null };
+    } catch (err: any) {
+      return { error: { message: err?.message || 'Erro ao marcar unidade como vazia.' } };
+    }
+  },
+
+  /**
+   * Garante que todos os blocos informados existam na lista oficial do condomínio.
+   */
+  async ensureBlocksExist(condominiumId: string, blockNames: string[]): Promise<void> {
+    const cleanNames = Array.from(
+      new Set(blockNames.map((b) => String(b || '').trim()).filter(Boolean))
+    );
+    if (!condominiumId || cleanNames.length === 0 || isDemoSessionActive() || !isSupabaseConfigured) {
+      return;
+    }
+    try {
+      const { data: condo } = await (supabase.from('condominiums') as any)
+        .select('blocks')
+        .eq('id', condominiumId)
+        .maybeSingle();
+      const existing: string[] = Array.isArray(condo?.blocks) ? condo.blocks : [];
+      const existingLower = new Set(existing.map((b) => String(b).trim().toLowerCase()));
+      const additions = cleanNames.filter((b) => !existingLower.has(b.toLowerCase()));
+      if (additions.length === 0) return;
+
+      const merged = [...existing, ...additions].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      await (supabase.from('condominiums') as any)
+        .update({ blocks: merged, updated_at: new Date().toISOString() })
+        .eq('id', condominiumId);
+    } catch {
+      // non-fatal helper
+    }
+  },
+
+  /**
+   * Gera apartamentos em lote como Vazios / Sem Morador, pulando automaticamente duplicatas existentes.
+   */
+  async batchCreateVacantUnits(
+    condominiumId: string,
+    unitsToCreate: Array<{ block: string; identifier: string; floor?: number | null }>
+  ): Promise<{ createdCount: number; skippedCount: number; error: { message: string } | null }> {
+    if (!condominiumId || unitsToCreate.length === 0) {
+      return { createdCount: 0, skippedCount: 0, error: { message: 'Nenhuma unidade para gerar.' } };
+    }
+
+    const dedupedInput: Array<{ block: string; identifier: string; floor: number | null }> = [];
+    const seenInput = new Set<string>();
+    for (const u of unitsToCreate) {
+      const block = String(u.block || '').trim();
+      const identifier = String(u.identifier || '').trim();
+      if (!block || !identifier) continue;
+      const key = `${block.toLowerCase()}::${identifier.toLowerCase()}`;
+      if (seenInput.has(key)) continue;
+      seenInput.add(key);
+      const digits = identifier.replace(/\D/g, '');
+      const floor =
+        u.floor !== undefined && u.floor !== null
+          ? u.floor
+          : digits.length >= 3
+          ? parseInt(digits.slice(0, -2), 10)
+          : 1;
+      dedupedInput.push({ block, identifier, floor });
+    }
+
+    if (isDemoSessionActive()) {
+      const current = loadDemoUnits(condominiumId);
+      const existingKeys = new Set(
+        current.map((u) => `${u.block.toLowerCase()}::${u.number.toLowerCase()}`)
+      );
+      const fresh: UIUnit[] = [];
+      let skippedCount = 0;
+      for (const item of dedupedInput) {
+        const key = `${item.block.toLowerCase()}::${item.identifier.toLowerCase()}`;
+        if (existingKeys.has(key)) {
+          skippedCount += 1;
+          continue;
+        }
+        fresh.push(
+          mapDbUnitToUI({
+            id: `demo-vacant-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            condominium_id: condominiumId,
+            identifier: item.identifier,
+            block: item.block,
+            floor: item.floor,
+            occupancy_status: 'vacant',
+            owner_name: null,
+            contact_name: null,
+            residents_count: 0,
+            has_pet: false,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+        );
+      }
+      saveDemoUnits(condominiumId, [...fresh, ...current]);
+      window.dispatchEvent(new CustomEvent('condor:units-updated'));
+      return { createdCount: fresh.length, skippedCount, error: null };
+    }
+
+    if (!isSupabaseConfigured) {
+      return { createdCount: 0, skippedCount: 0, error: { message: 'Supabase não configurado.' } };
+    }
+
+    try {
+      const { data: existingRows, error: fetchErr } = await supabase
+        .from('units')
+        .select('block, identifier')
+        .eq('condominium_id', condominiumId);
+
+      if (fetchErr) {
+        return { createdCount: 0, skippedCount: 0, error: { message: fetchErr.message } };
+      }
+
+      const existingKeys = new Set(
+        ((existingRows as Array<{ block: string; identifier: string }>) || []).map(
+          (r) => `${String(r.block).trim().toLowerCase()}::${String(r.identifier).trim().toLowerCase()}`
+        )
+      );
+
+      const payloadToInsert = dedupedInput
+        .filter((u) => !existingKeys.has(`${u.block.toLowerCase()}::${u.identifier.toLowerCase()}`))
+        .map((u) => ({
+          condominium_id: condominiumId,
+          block: u.block,
+          identifier: u.identifier,
+          floor: u.floor,
+          occupancy_status: 'vacant',
+          owner_name: null,
+          contact_name: null,
+          owner_email: null,
+          owner_phone: null,
+          owner_cpf: null,
+          resident_type: 'Proprietário',
+          has_pet: false,
+          residents_count: 0,
+        }));
+
+      const skippedCount = dedupedInput.length - payloadToInsert.length;
+
+      if (payloadToInsert.length === 0) {
+        return { createdCount: 0, skippedCount, error: null };
+      }
+
+      await this.ensureBlocksExist(
+        condominiumId,
+        payloadToInsert.map((u) => u.block)
+      );
+
+      const chunkSize = 100;
+      for (let i = 0; i < payloadToInsert.length; i += chunkSize) {
+        const chunk = payloadToInsert.slice(i, i + chunkSize);
+        const { error: insertErr } = await (supabase.from('units') as any).insert(chunk);
+        if (insertErr) {
+          return {
+            createdCount: i,
+            skippedCount,
+            error: { message: insertErr.message },
+          };
+        }
+      }
+
+      await auditService.log({
+        condominiumId,
+        action: 'UNITS_BATCH_GENERATED',
+        entityTable: 'units',
+        metadata: {
+          created_count: payloadToInsert.length,
+          skipped_count: skippedCount,
+        },
+      });
+
+      window.dispatchEvent(new CustomEvent('condor:units-updated'));
+      return { createdCount: payloadToInsert.length, skippedCount, error: null };
+    } catch (err: any) {
+      return {
+        createdCount: 0,
+        skippedCount: 0,
+        error: { message: err?.message || 'Erro ao gerar unidades em lote.' },
       };
     }
   },

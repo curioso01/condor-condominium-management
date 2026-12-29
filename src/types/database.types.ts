@@ -246,8 +246,12 @@ export interface Database {
           identifier: string
           block: string
           floor: number | null
+          occupancy_status?: 'occupied' | 'vacant'
           owner_name?: string | null
           contact_name?: string | null
+          owner_email?: string | null
+          owner_phone?: string | null
+          owner_cpf?: string | null
           resident_type?: 'Proprietário' | 'Inquilino' | null
           parking_spot?: string | null
           has_pet?: boolean
@@ -264,8 +268,12 @@ export interface Database {
           identifier: string
           block: string
           floor?: number | null
+          occupancy_status?: 'occupied' | 'vacant'
           owner_name?: string | null
           contact_name?: string | null
+          owner_email?: string | null
+          owner_phone?: string | null
+          owner_cpf?: string | null
           resident_type?: 'Proprietário' | 'Inquilino' | null
           parking_spot?: string | null
           has_pet?: boolean
@@ -282,8 +290,12 @@ export interface Database {
           identifier?: string
           block?: string
           floor?: number | null
+          occupancy_status?: 'occupied' | 'vacant'
           owner_name?: string | null
           contact_name?: string | null
+          owner_email?: string | null
+          owner_phone?: string | null
+          owner_cpf?: string | null
           resident_type?: 'Proprietário' | 'Inquilino' | null
           parking_spot?: string | null
           has_pet?: boolean

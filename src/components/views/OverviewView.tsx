@@ -227,7 +227,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     );
     const complianceRate =
       invoices.length > 0 ? ((paidInvoices.length / invoices.length) * 100).toFixed(1) : '—';
-    const parkedCount = units.filter((u) => Boolean(u.parkingSpot)).length;
+    const parkedCount = units.filter((u) => Boolean(u.parkingSpot && u.parkingSpot !== 'Não informada')).length;
+    const occupiedCount = units.filter((u) => u.occupancyStatus !== 'vacant').length;
+    const vacantCount = units.length - occupiedCount;
     const distinctBlocks = Array.from(new Set(units.map((u) => u.block).filter(Boolean)));
 
     // Próximo vencimento real
@@ -250,6 +252,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     return {
       complianceRate,
       parkedCount,
+      occupiedCount,
+      vacantCount,
       blocksLabel: distinctBlocks.length > 0 ? distinctBlocks.slice(0, 2).join(' • ') : 'Sem blocos cadastrados',
       nextDueDay,
       nextDueMonth,
@@ -806,7 +810,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </span>
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
-                {realStats.blocksLabel}
+                {realUnitsCount > 0
+                  ? `${realStats.occupiedCount} ocupada(s) • ${realStats.vacantCount} vazia(s)`
+                  : realStats.blocksLabel}
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
