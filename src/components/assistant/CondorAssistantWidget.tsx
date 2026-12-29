@@ -76,35 +76,81 @@ function loadVoicePrefs(): VoicePrefs {
   }
 }
 
+function sanitizeVisibleAssistantText(raw: string): string {
+  let text = String(raw || '');
+
+  // Remove blocos de código cercados por crases (fechados e não fechados)
+  text = text.replace(/```[\s\S]*?```/g, '');
+  text = text.replace(/```[a-zA-Z0-9_-]*[\s\S]*$/g, '');
+
+  // Remove tags de tool-calling e tokens especiais
+  text = text.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '');
+  text = text.replace(/<function=[^>]*>[\s\S]*?<\/function>/gi, '');
+  text = text.replace(/<\|[^|]+\|>/g, '');
+
+  // Remove objetos JSON soltos (até 2 níveis de aninhamento)
+  for (let i = 0; i < 2; i += 1) {
+    text = text.replace(/\{[^{}]*"[^"]+"\s*:[^{}]*\}/g, '');
+  }
+
+  // Remove chamadas explícitas e nomes de ferramentas internas
+  text = text.replace(
+    /\b(?:suggest_navigation|draft_announcement|draft_maintenance_order|get_condominium_overview|get_units_status|get_financial_summary|get_my_invoices|get_my_packages|get_packages_summary|get_common_areas_and_availability|get_reservations_and_areas|get_maintenance_orders|get_recent_announcements)\s*\([^)]*\)/gi,
+    ''
+  );
+  text = text.replace(
+    /\b(?:suggest_navigation|draft_announcement|draft_maintenance_order|get_condominium_overview|get_units_status|get_financial_summary|get_my_invoices|get_my_packages|get_packages_summary|get_common_areas_and_availability|get_reservations_and_areas|get_maintenance_orders|get_recent_announcements)\b/gi,
+    ''
+  );
+
+  // Remove botões fictícios entre colchetes em linha própria
+  text = text.replace(
+    /^\s*\[(?:Publicar comunicado|Publicar|Confirmar[^\]]*|Abrir [^\]]*|Enviar[^\]]*|Ver [^\]]*)\]\s*$/gim,
+    ''
+  );
+
+  // Remove cabeçalhos órfãos antes de código/JSON removido
+  text = text.replace(
+    /(?:\n|^)\s*\*{0,2}(?:Sugestão|Atalho|Ação|JSON|Código)\*{0,2}\s*:\s*(?=\n*$)/gi,
+    ''
+  );
+  text = text.replace(
+    /^\s*\*{0,2}(?:Sugestão|Atalho|JSON|Código)\*{0,2}\s*:\s*$/gim,
+    ''
+  );
+
+  // Remove crases soltas e códigos de rota cercados por crases
+  text = text.replace(/^\s*`+\s*$/gm, '');
+  text = text.replace(
+    /`(?:overview|finance|units|concierge|reservations|maintenance|my_invoices|my_packages|mural)`/gi,
+    ''
+  );
+  text = text.replace(/`([^`]+)`/g, '$1');
+  text = text.replace(/`+/g, '');
+
+  return text
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function renderFormattedLine(line: string, keyPrefix: string): React.ReactNode {
   const parts = line.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={`${keyPrefix}-${idx}`} className="font-bold text-slate-900 dark:text-white">
-          {part.slice(2, -2)}
+          {part.slice(2, -2).replace(/`/g, '')}
         </strong>
       );
     }
-    const codeParts = part.split(/(`[^`]+`)/g);
-    return codeParts.map((cp, cIdx) => {
-      if (cp.startsWith('`') && cp.endsWith('`') && cp.length > 2) {
-        return (
-          <code
-            key={`${keyPrefix}-${idx}-${cIdx}`}
-            className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 font-mono text-[11px]"
-          >
-            {cp.slice(1, -1)}
-          </code>
-        );
-      }
-      return <React.Fragment key={`${keyPrefix}-${idx}-${cIdx}`}>{cp}</React.Fragment>;
-    });
+    return <React.Fragment key={`${keyPrefix}-${idx}`}>{part.replace(/`/g, '')}</React.Fragment>;
   });
 }
 
 function renderMarkdown(text: string): React.ReactNode {
-  const lines = String(text || '').split('\n');
+  const cleaned = sanitizeVisibleAssistantText(text);
+  const lines = cleaned.split('\n');
   return (
     <div className="space-y-1.5 leading-relaxed">
       {lines.map((line, i) => {
@@ -154,7 +200,7 @@ function renderMarkdown(text: string): React.ReactNode {
 }
 
 function stripMarkdownForSpeech(text: string): string {
-  return String(text || '')
+  return sanitizeVisibleAssistantText(text)
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^[-_*]{3,}$/gm, '')
     .replace(/\*\*/g, '')
@@ -259,6 +305,7 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
   const [isThinking, setIsThinking] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [audioErrorNeedsReload, setAudioErrorNeedsReload] = useState(false);
   const [activeProvider, setActiveProvider] = useState<string | null>(null);
 
   // Estado de gravação de áudio
@@ -286,8 +333,26 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
 
   const storageKey = useMemo(() => {
     if (!user?.id || !currentCondominium?.id) return null;
-    return `condor_ai_chat_${user.id}_${currentCondominium.id}`;
+    return `condor_ai_chat_v2_${user.id}_${currentCondominium.id}`;
   }, [user?.id, currentCondominium?.id]);
+
+  // Limpa automaticamente históricos antigos (ex.: conversas anteriores com JSON vazado)
+  useEffect(() => {
+    try {
+      for (const store of [window.sessionStorage, window.localStorage]) {
+        const toRemove: string[] = [];
+        for (let i = 0; i < store.length; i += 1) {
+          const k = store.key(i);
+          if (k && k.startsWith('condor_ai_chat_') && !k.startsWith('condor_ai_chat_v2_')) {
+            toRemove.push(k);
+          }
+        }
+        toRemove.forEach((k) => store.removeItem(k));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   // Persona explícita por currentRole (evita que isPorteiro=true para Admin/Síndico mostre "Portaria")
   const personaTitle = useMemo(() => {
@@ -600,7 +665,14 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
       const assistantMsg: AssistantMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: res.error ? res.error : res.reply,
+        content: res.error
+          ? res.error
+          : sanitizeVisibleAssistantText(res.reply) ||
+            (res.pendingAction
+              ? 'Preparei a ação abaixo para você revisar e confirmar com 1 clique.'
+              : res.navigationSuggestion
+              ? 'Você pode acessar diretamente pelo atalho abaixo.'
+              : 'Concluí sua solicitação. Como posso ajudar agora?'),
         createdAt: new Date().toISOString(),
         provider: res.provider,
         model: res.model,
@@ -623,13 +695,15 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
   const handleTranscribeBlob = useCallback(
     async (blob: Blob, mimeType: string) => {
       if (!currentCondominium?.id) return;
-      if (blob.size < 800) {
+      if (blob.size < 350) {
+        setAudioErrorNeedsReload(false);
         setAudioError('Áudio muito curto. Segure um instante a mais e fale perto do microfone.');
         return;
       }
 
       setIsTranscribing(true);
       setAudioError(null);
+      setAudioErrorNeedsReload(false);
 
       try {
         const base64 = await blobToBase64(blob);
@@ -673,6 +747,53 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
     stopRecordingCleanup();
   }, [stopRecordingCleanup]);
 
+  const startSpeechRecognitionFallback = useCallback(() => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setAudioErrorNeedsReload(false);
+      setAudioError('Seu navegador não suporta gravação de áudio. Utilize o campo de texto.');
+      return;
+    }
+
+    const recognition = new SpeechRec();
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    latestTranscriptRef.current = '';
+
+    recognition.onstart = () => setIsRecording(true);
+    recognition.onresult = (event: any) => {
+      let combined = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        combined += event.results[i][0].transcript;
+      }
+      latestTranscriptRef.current = combined.trim();
+      setInputValue(combined);
+    };
+    recognition.onerror = () => {
+      setIsRecording(false);
+      setAudioErrorNeedsReload(false);
+      setAudioError('Reconhecimento de voz indisponível neste navegador. Digite sua mensagem.');
+    };
+    recognition.onend = () => {
+      setIsRecording(false);
+      const spoken = latestTranscriptRef.current.trim();
+      latestTranscriptRef.current = '';
+      if (spoken.length >= 2) {
+        void handleSend(spoken);
+      }
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      setIsRecording(false);
+      setAudioErrorNeedsReload(false);
+      setAudioError('Não foi possível iniciar o microfone.');
+    }
+  }, [handleSend]);
+
   const toggleVoiceInput = async () => {
     if (isRecording) {
       stopVoiceRecording();
@@ -680,14 +801,95 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
     }
 
     setAudioError(null);
+    setAudioErrorNeedsReload(false);
     stopSpeaking();
 
-    // 1. Método principal universal (Android, iOS Safari, Chrome, Edge, Firefox): MediaRecorder + Groq Whisper
-    if (supportsMediaRecorder) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaStreamRef.current = stream;
+    // Verifica se a aba atual ainda está com uma Permissions-Policy antiga em cache bloqueando microfone
+    const docPolicy = (document as any).permissionsPolicy || (document as any).featurePolicy;
+    if (docPolicy && typeof docPolicy.allowsFeature === 'function' && !docPolicy.allowsFeature('microphone')) {
+      setAudioErrorNeedsReload(true);
+      setAudioError(
+        'Esta aba ainda está com uma versão antiga de segurança em cache. Clique em "Atualizar página" para liberar o microfone.'
+      );
+      return;
+    }
 
+    // 1. Método principal universal (Android, iOS Safari, Chrome, Edge, Firefox): MediaRecorder + Whisper
+    if (supportsMediaRecorder) {
+      let stream: MediaStream;
+      try {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+        } catch (constraintErr: any) {
+          if (constraintErr?.name === 'OverconstrainedError') {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          } else {
+            throw constraintErr;
+          }
+        }
+        mediaStreamRef.current = stream;
+      } catch (err: any) {
+        stopRecordingCleanup();
+        const errName = String(err?.name || '');
+        const errMsg = String(err?.message || '').toLowerCase();
+
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          if (errMsg.includes('policy')) {
+            setAudioErrorNeedsReload(true);
+            setAudioError(
+              'Esta aba ainda está com uma versão antiga de segurança em cache. Clique em "Atualizar página" para liberar o microfone.'
+            );
+            return;
+          }
+
+          let permState: string | null = null;
+          try {
+            const status = await navigator.permissions?.query?.({ name: 'microphone' as PermissionName });
+            permState = status?.state || null;
+          } catch {
+            permState = null;
+          }
+
+          if (permState === 'granted') {
+            setAudioErrorNeedsReload(true);
+            setAudioError(
+              'O microfone já está liberado no navegador, mas a sessão atual bloqueou a captura. Clique em "Atualizar página" ou verifique se o microfone está liberado nas configurações de privacidade do Windows/celular.'
+            );
+          } else {
+            setAudioErrorNeedsReload(false);
+            setAudioError(
+              'Permissão do microfone bloqueada. Clique no ícone ao lado do endereço do site, ative o Microfone e recarregue a página.'
+            );
+          }
+          return;
+        }
+
+        if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          setAudioErrorNeedsReload(false);
+          setAudioError('Nenhum microfone foi encontrado neste dispositivo.');
+          return;
+        }
+
+        if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+          setAudioErrorNeedsReload(false);
+          setAudioError('O microfone está ocupado por outro aplicativo. Feche o outro app e tente novamente.');
+          return;
+        }
+
+        if (errName === 'SecurityError') {
+          setAudioErrorNeedsReload(false);
+          setAudioError('O uso do microfone requer conexão segura (HTTPS).');
+          return;
+        }
+
+        setAudioErrorNeedsReload(false);
+        setAudioError('Não foi possível acessar o microfone neste dispositivo.');
+        return;
+      }
+
+      try {
         const mimeType = pickSupportedAudioMime();
         const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
         audioChunksRef.current = [];
@@ -709,10 +911,11 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
 
         recorder.onerror = () => {
           stopRecordingCleanup();
+          setAudioErrorNeedsReload(false);
           setAudioError('Erro durante a gravação do microfone. Verifique as permissões do navegador.');
         };
 
-        recorder.start();
+        recorder.start(250);
         setIsRecording(true);
         setRecordingSeconds(0);
 
@@ -725,59 +928,25 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
           }
         }, 1000);
         return;
-      } catch (err: any) {
+      } catch (recErr: any) {
         stopRecordingCleanup();
-        const isDenied = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
-        setAudioError(
-          isDenied
-            ? 'Permissão do microfone bloqueada. Clique no cadeado ao lado do endereço do site e permita o uso do Microfone.'
-            : 'Não foi possível acessar o microfone neste dispositivo.'
-        );
+        if (recErr?.name === 'NotSupportedError' && supportsSpeechRecognition) {
+          startSpeechRecognitionFallback();
+          return;
+        }
+        setAudioErrorNeedsReload(false);
+        setAudioError('Não foi possível iniciar a gravação neste navegador. Digite sua mensagem.');
         return;
       }
     }
 
     // 2. Fallback caso o navegador não possua MediaRecorder
     if (supportsSpeechRecognition) {
-      const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      const recognition = new SpeechRec();
-      recognition.lang = 'pt-BR';
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      latestTranscriptRef.current = '';
-
-      recognition.onstart = () => setIsRecording(true);
-      recognition.onresult = (event: any) => {
-        let combined = '';
-        for (let i = 0; i < event.results.length; i += 1) {
-          combined += event.results[i][0].transcript;
-        }
-        latestTranscriptRef.current = combined.trim();
-        setInputValue(combined);
-      };
-      recognition.onerror = () => {
-        setIsRecording(false);
-        setAudioError('Reconhecimento de voz indisponível neste navegador. Digite sua mensagem.');
-      };
-      recognition.onend = () => {
-        setIsRecording(false);
-        const spoken = latestTranscriptRef.current.trim();
-        latestTranscriptRef.current = '';
-        if (spoken.length >= 2) {
-          void handleSend(spoken);
-        }
-      };
-
-      recognitionRef.current = recognition;
-      try {
-        recognition.start();
-      } catch {
-        setIsRecording(false);
-        setAudioError('Não foi possível iniciar o microfone.');
-      }
+      startSpeechRecognitionFallback();
       return;
     }
 
+    setAudioErrorNeedsReload(false);
     setAudioError('Seu navegador não suporta gravação de áudio. Utilize o campo de texto.');
   };
 
@@ -818,6 +987,7 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
   const handleClearChat = () => {
     stopSpeaking();
     setAudioError(null);
+    setAudioErrorNeedsReload(false);
     setMessages([]);
     if (storageKey) {
       try {
@@ -1067,18 +1237,32 @@ export const CondorAssistantWidget: React.FC<CondorAssistantWidgetProps> = ({
               role="alert"
               className="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/60 border-b border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-[11px] font-semibold flex items-center justify-between gap-2 shrink-0"
             >
-              <span className="flex items-center gap-1.5 min-w-0">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{audioError}</span>
+              <span className="flex items-start gap-1.5 min-w-0 flex-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span className="leading-snug">{audioError}</span>
               </span>
-              <button
-                type="button"
-                onClick={() => setAudioError(null)}
-                className="text-rose-500 hover:text-rose-800 shrink-0 cursor-pointer"
-                aria-label="Fechar aviso de áudio"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {audioErrorNeedsReload && (
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    Atualizar página
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudioError(null);
+                    setAudioErrorNeedsReload(false);
+                  }}
+                  className="text-rose-500 hover:text-rose-800 shrink-0 cursor-pointer"
+                  aria-label="Fechar aviso de áudio"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 

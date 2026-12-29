@@ -61,10 +61,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navegações de página (SPA)
+  // Navegações de página (SPA) — sem cache HTTP antigo para sempre receber headers novos (ex.: Permissions-Policy)
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-store' })
         .then((response) => {
           if (response.status === 200) {
             const clone = response.clone();
