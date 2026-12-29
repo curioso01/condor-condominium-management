@@ -13,6 +13,7 @@ export const PwaInstallPrompt: React.FC = () => {
   const [showBanner, setShowBanner] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
 
   useEffect(() => {
     // 1. Verifica se já está rodando instalado como PWA Standalone
@@ -103,24 +104,25 @@ export const PwaInstallPrompt: React.FC = () => {
 
   return (
     <>
-      {/* BANNER FLUTUANTE DISCRETO (Mobile / Web) */}
+      {/* BANNER FLUTUANTE DISCRETO (Mobile / Web) — posicionado à esquerda para não colidir com o Condor AI */}
       {showBanner && (
         <aside
           role="complementary"
           aria-label="Instalação do Aplicativo Condor"
-          className="fixed bottom-20 sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-50 bg-slate-900/95 dark:bg-slate-900/95 text-white backdrop-blur-md rounded-2xl p-4 shadow-2xl border border-slate-700/80 transition-all duration-300 animate-in fade-in slide-in-from-bottom-4"
+          className="fixed bottom-24 xl:bottom-6 left-3 right-3 sm:left-4 sm:right-auto sm:max-w-sm z-40 bg-slate-900/95 dark:bg-slate-900/95 text-white backdrop-blur-md rounded-2xl p-4 shadow-2xl border border-slate-700/80 transition-all duration-300 animate-in fade-in slide-in-from-bottom-4"
         >
           <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0 shadow-md">
-              <img
-                src="/condor-emblem.png"
-                alt="Condor"
-                className="w-7 h-7 object-contain drop-shadow"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
-              <Smartphone className="w-6 h-6 text-white" />
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0 aspect-square shadow-md">
+              {!logoFailed ? (
+                <img
+                  src="/condor-emblem.png"
+                  alt="Condor"
+                  className="w-7 h-7 object-contain drop-shadow"
+                  onError={() => setLogoFailed(true)}
+                />
+              ) : (
+                <Smartphone className="w-6 h-6 text-white shrink-0" />
+              )}
             </div>
 
             <div className="flex-1 min-w-0">
@@ -174,23 +176,23 @@ export const PwaInstallPrompt: React.FC = () => {
           onClick={() => setIsModalOpen(false)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-200 dark:border-slate-800 relative space-y-5"
+            className="w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 relative"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-600/30 shrink-0">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-600/30 shrink-0 aspect-square">
                   <img src="/condor-emblem.png" alt="Condor" className="w-7 h-7 object-contain drop-shadow" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest">
                       PWA Premium
                     </span>
-                    <Sparkles className="w-3 h-3 text-amber-500" />
+                    <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
                   </div>
-                  <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-slate-100">
+                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 leading-tight">
                     Instalar CONDOR no seu Celular
                   </h3>
                 </div>
@@ -198,35 +200,38 @@ export const PwaInstallPrompt: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-2 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                aria-label="Fechar guia de instalação"
+                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {/* Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
             {/* Vantagens */}
             <div className="grid grid-cols-2 gap-2.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-[10px]">
-                  ✓
+                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Check className="w-3 h-3" />
                 </span>
                 <span>Ícone na tela inicial</span>
               </div>
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-[10px]">
-                  ✓
+                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Check className="w-3 h-3" />
                 </span>
                 <span>Abre em tela cheia</span>
               </div>
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-[10px]">
-                  ✓
+                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Check className="w-3 h-3" />
                 </span>
                 <span>PIN de entrega rápido</span>
               </div>
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-[10px]">
-                  ✓
+                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Check className="w-3 h-3" />
                 </span>
                 <span>Não ocupa memória</span>
               </div>
@@ -300,8 +305,10 @@ export const PwaInstallPrompt: React.FC = () => {
               </div>
             )}
 
+            </div>
+
             {/* Footer */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+            <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}

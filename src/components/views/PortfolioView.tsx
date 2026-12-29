@@ -308,7 +308,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({ onOpenCondominium 
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onOpenCondominium(item.condoId, 'finance')}

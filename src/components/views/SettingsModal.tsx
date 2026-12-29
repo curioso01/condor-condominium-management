@@ -877,7 +877,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={() => scrollTabsBy(-220)}
             aria-label="Rolar abas para a esquerda"
-            className="hidden sm:flex w-7 h-7 mb-2.5 rounded-full items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
+            className="flex w-7 h-7 mb-2.5 rounded-full items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -1022,7 +1022,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={() => scrollTabsBy(220)}
             aria-label="Rolar abas para a direita"
-            className="hidden sm:flex w-7 h-7 mb-2.5 rounded-full items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
+            className="flex w-7 h-7 mb-2.5 rounded-full items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -2114,8 +2114,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   title="Conceder ou revogar visualização do Log em Tempo Real"
                                 >
                                   <span>Log Realtime:</span>
-                                  <span className={condoUser.log_access_granted ? 'text-emerald-600 dark:text-emerald-400 font-extrabold' : ''}>
-                                    {condoUser.log_access_granted ? 'Liberado ✓' : 'Bloqueado ✕'}
+                                  <span className={`inline-flex items-center gap-0.5 ${condoUser.log_access_granted ? 'text-emerald-600 dark:text-emerald-400 font-extrabold' : ''}`}>
+                                    {condoUser.log_access_granted ? (
+                                      <>
+                                        <span>Liberado</span>
+                                        <Check className="w-3 h-3 shrink-0" />
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span>Bloqueado</span>
+                                        <X className="w-3 h-3 shrink-0" />
+                                      </>
+                                    )}
                                   </span>
                                 </button>
                               ) : (
