@@ -53,6 +53,11 @@ const SettingsModal = lazy(() =>
 const HelpFaqModal = lazy(() =>
   import('./components/views/HelpFaqModal').then((m) => ({ default: m.HelpFaqModal }))
 );
+const CondorAssistantWidget = lazy(() =>
+  import('./components/assistant/CondorAssistantWidget').then((m) => ({
+    default: m.CondorAssistantWidget,
+  }))
+);
 
 const VALID_TABS: NavigationTab[] = [
   'overview',
@@ -353,6 +358,15 @@ const CondorAppShell: React.FC = () => {
           />
         </Suspense>
       )}
+
+      {/* Assistente Pessoal Autônomo Condor AI (Caminho 1: Groq + OpenRouter Fallback + Pronto para Gemini/Caminho 3) */}
+      <Suspense fallback={null}>
+        <CondorAssistantWidget
+          activeTab={activeTab}
+          onNavigateTab={navigateToTab}
+          onOpenMural={() => window.dispatchEvent(new CustomEvent('condor:open-mural'))}
+        />
+      </Suspense>
 
       {/* PWA Mobile & Web Install Prompt Banner & Modal */}
       <PwaInstallPrompt />
