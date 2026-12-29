@@ -36,6 +36,10 @@ export interface Unit {
   number: string;
   block: string;
   tower: string;
+  occupancyStatus?: 'occupied' | 'vacant';
+  ownerEmail?: string;
+  ownerPhone?: string;
+  ownerCpf?: string;
   squareMeters: number;
   residentsCount: number;
   residentType: 'Proprietário' | 'Inquilino';
@@ -43,7 +47,7 @@ export interface Unit {
   contactName: string;
   parkingSpot: string;
   parkingFloor?: string;
-  financialStatus: 'Condomínio em Dia' | 'Boleto a Vencer (Hoje)' | 'Em Atraso';
+  financialStatus: 'Condomínio em Dia' | 'Boleto a Vencer (Hoje)' | 'Em Atraso' | 'Unidade Vazia';
   status?: string;
   avatarUrl?: string;
   bioSyncCount: string;

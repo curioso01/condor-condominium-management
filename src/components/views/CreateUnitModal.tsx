@@ -18,6 +18,8 @@ import {
   CheckCircle2,
   Lock,
   PawPrint,
+  DoorOpen,
+  Home,
 } from 'lucide-react';
 
 export interface CreateUnitModalProps {
@@ -26,6 +28,9 @@ export interface CreateUnitModalProps {
   condominiumId: string;
   condominiumName: string;
   availableBlocks?: string[];
+  initialApartment?: string;
+  initialBlock?: string;
+  initialOccupancyMode?: 'occupied' | 'vacant';
   onUnitCreated?: (unitData: CreateUnitInput) => Promise<{ success: boolean; error?: string }>;
   onSuccess?: (message: string) => void;
 }
@@ -36,7 +41,9 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
   condominiumId,
   condominiumName,
   availableBlocks,
-  onUnitCreated,
+  initialApartment,
+  initialBlock,
+  initialOccupancyMode,
   onSuccess,
 }) => {
   const { canManageUsers, canManageUnits, isSuperAdmin, currentRole, currentCondominium } = useAuth();
@@ -52,6 +59,7 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
     return Array.from(new Set(base.map((b) => String(b).trim()).filter(Boolean)));
   }, [availableBlocks, currentCondominium?.blocks]);
 
+  const [occupancyMode, setOccupancyMode] = useState<'occupied' | 'vacant'>('occupied');
   const [fullName, setFullName] = useState('');
   const [cpf, setCpf] = useState('');
   const [email, setEmail] = useState('');
@@ -59,6 +67,8 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
   const [initialPassword, setInitialPassword] = useState('Condor@2026');
   const [apartment, setApartment] = useState('');
   const [block, setBlock] = useState(blockOptions[0] || 'Bloco A');
+  const [parkingSpot, setParkingSpot] = useState('');
+  const [squareMeters, setSquareMeters] = useState('');
   const [residentType, setResidentType] = useState<'Proprietário' | 'Inquilino'>('Proprietário');
   const [hasPet, setHasPet] = useState(false);
   const [role, setRole] = useState<CondominiumRole>('morador');
@@ -91,13 +101,20 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setOccupancyMode(initialOccupancyMode || 'occupied');
       setFullName('');
       setCpf('');
       setEmail('');
       setPhone('');
       setInitialPassword('Condor@2026');
-      setApartment('');
-      setBlock(blockOptions[0] || 'Bloco A');
+      setApartment(initialApartment || '');
+      setBlock(
+        initialBlock && blockOptions.includes(initialBlock)
+          ? initialBlock
+          : initialBlock || blockOptions[0] || 'Bloco A'
+      );
+      setParkingSpot('');
+      setSquareMeters('');
       setResidentType('Proprietário');
       setHasPet(false);
       setRole('morador');
@@ -105,7 +122,7 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
       setFormError(null);
       setIsSubmitting(false);
     }
-  }, [isOpen, blockOptions]);
+  }, [isOpen, blockOptions, initialApartment, initialBlock, initialOccupancyMode]);
 
   if (!isOpen) return null;
 
@@ -151,17 +168,63 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
       return;
     }
 
-    if (!fullName.trim() || !email.trim()) {
-      setFormError('Por favor, informe ao menos o Nome Completo e o E-mail de acesso.');
-      return;
-    }
-
     if (!apartment.trim()) {
       setFormError('Por favor, informe o número do Apartamento / Unidade.');
       return;
     }
 
-    if (initialPassword.trim().length > 0 && initialPassword.trim().length < 8) {
+    const condoId = condominiumId;
+    const cleanBlock = block.trim() || 'Bloco A';
+    const parsedSqm = squareMeters.trim() ? Number(squareMeters.replace(',', '.')) : undefined;
+
+    // FLUXO 1: Apartamento Vazio / Desocupado (sem morador ou e-mail obrigatório)
+    if (occupancyMode === 'vacant') {
+      setIsSubmitting(true);
+      setFormError(null);
+
+      await unitService.ensureBlocksExist(condoId, [cleanBlock]);
+      const digits = apartment.trim().replace(/\D/g, '');
+      const inferredFloor = digits.length >= 3 ? parseInt(digits.slice(0, -2), 10) : 1;
+
+      const resVacant = await unitService.createUnit({
+        condominium_id: condoId,
+        identifier: apartment.trim(),
+        block: cleanBlock,
+        floor: inferredFloor,
+        occupancyStatus: 'vacant',
+        parkingSpot: parkingSpot.trim() || undefined,
+        squareMeters: parsedSqm && !Number.isNaN(parsedSqm) ? parsedSqm : undefined,
+        residentsCount: 0,
+      });
+
+      setIsSubmitting(false);
+      if (resVacant.error) {
+        setFormError(resVacant.error.message);
+        return;
+      }
+
+      if (onSuccess) {
+        onSuccess(
+          `Apartamento ${apartment.trim()} (${cleanBlock}) cadastrado como Vazio / Sem Morador!`
+        );
+      }
+      onClose();
+      return;
+    }
+
+    // FLUXO 2: Apartamento Ocupado / Com Morador
+    if (!fullName.trim()) {
+      setFormError('Por favor, informe o Nome Completo do morador.');
+      return;
+    }
+
+    const hasEmail = Boolean(email.trim());
+    if (role !== 'morador' && !hasEmail) {
+      setFormError('Para perfis de Portaria, Sub-Síndico ou Síndico, informe um E-mail de acesso.');
+      return;
+    }
+
+    if (hasEmail && initialPassword.trim().length > 0 && initialPassword.trim().length < 8) {
       setFormError('A senha provisória de 1º acesso deve ter no mínimo 8 caracteres.');
       return;
     }
@@ -169,12 +232,12 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
     setIsSubmitting(true);
     setFormError(null);
 
-    const condoId = condominiumId;
-    const formattedUnit = `${apartment.trim()} (${block})`;
+    const formattedUnit = `${apartment.trim()} (${cleanBlock})`;
     const passwordUsed = initialPassword.trim() || 'Condor@2026';
 
-    // 1. Cadastrar usuário e provisionar 1º acesso (Síndico, Superadmin ou Sub-Síndico autorizado para Morador)
-    if (canManageUsers || (canManageUnits && role === 'morador')) {
+    // 1. Provisionar acesso ao app somente se o e-mail foi informado
+    let loginProvisioned = false;
+    if (hasEmail && (canManageUsers || (canManageUnits && role === 'morador'))) {
       const resUser = await userService.createUser(
         {
           condominium_id: condoId,
@@ -183,7 +246,7 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
           phone: phone.trim() || undefined,
           cpf: cpf.trim() || undefined,
           unit_number: formattedUnit,
-          block: block.trim(),
+          block: cleanBlock,
           resident_type: residentType,
           has_pet: hasPet,
           role: role,
@@ -198,37 +261,33 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
         setFormError(resUser.error.message);
         return;
       }
+      loginProvisioned = true;
     }
 
-    // 2. Registrar ou atualizar a unidade no Censo e no diretório de unidades
+    // 2. Registrar ou atualizar a unidade (UPSERT atômico evita duplicidade/erro 23505)
+    await unitService.ensureBlocksExist(condoId, [cleanBlock]);
     const resUnit = await unitService.registerOrUpdateResidentUnit({
       condominium_id: condoId,
       identifier: apartment.trim(),
-      block: block.trim(),
+      block: cleanBlock,
       residentName: fullName.trim(),
       residentType: residentType,
       hasPet: hasPet,
       phone: phone.trim() || undefined,
       cpf: cpf.trim() || undefined,
-      email: email.trim(),
+      email: email.trim() || undefined,
+      parkingSpot: parkingSpot.trim() || undefined,
+      squareMeters: parsedSqm && !Number.isNaN(parsedSqm) ? parsedSqm : undefined,
     });
-
-    if (onUnitCreated) {
-      await onUnitCreated({
-        condominium_id: condoId,
-        identifier: apartment.trim(),
-        block: block.trim(),
-        ownerName: fullName.trim(),
-        contactName: fullName.trim(),
-        residentType: residentType,
-        hasPet: hasPet,
-      });
-    }
 
     setIsSubmitting(false);
 
     if (resUnit.error) {
-      setFormError(`Usuário cadastrado, mas ocorreu um alerta ao atualizar a unidade: ${resUnit.error.message}`);
+      setFormError(
+        loginProvisioned
+          ? `Usuário cadastrado, mas ocorreu um alerta ao atualizar a unidade: ${resUnit.error.message}`
+          : resUnit.error.message
+      );
       return;
     }
 
@@ -236,7 +295,9 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
       window.dispatchEvent(new CustomEvent('condor:units-updated'));
     }
 
-    const successMsg = `Morador ${fullName.trim()} cadastrado com sucesso na unidade ${apartment.trim()} (${block}) e sincronizado com o Censo!`;
+    const successMsg = loginProvisioned
+      ? `Morador ${fullName.trim()} cadastrado na unidade ${apartment.trim()} (${cleanBlock}) com acesso ao app (senha provisória: ${passwordUsed})!`
+      : `Morador ${fullName.trim()} vinculado à unidade ${apartment.trim()} (${cleanBlock}) no Censo! (Sem e-mail — você poderá gerar acesso depois.)`;
     if (onSuccess) {
       onSuccess(successMsg);
     }
@@ -301,6 +362,104 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
               </div>
             )}
 
+            {/* Seletor de Ocupação da Unidade */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setOccupancyMode('occupied');
+                  setFormError(null);
+                }}
+                className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  occupancyMode === 'occupied'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <Home className="w-3.5 h-3.5 shrink-0" />
+                <span>Ocupado (Com Morador)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOccupancyMode('vacant');
+                  setFormError(null);
+                }}
+                className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  occupancyMode === 'vacant'
+                    ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <DoorOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Vazio / Sem Morador</span>
+              </button>
+            </div>
+
+            {occupancyMode === 'vacant' ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                  Cadastra o apartamento no mapa do condomínio sem morador vinculado. Você poderá clicar em <strong>&ldquo;Vincular Morador&rdquo;</strong> a qualquer momento quando for ocupado ou vendido.
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
+                      Apartamento / Unidade *
+                    </label>
+                    <input
+                      ref={initialFocusRef}
+                      type="text"
+                      value={apartment}
+                      onChange={(e) => setApartment(e.target.value)}
+                      placeholder="Ex: 402 ou Cobertura 01"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
+                      Bloco / Torre *
+                    </label>
+                    <PremiumSelect
+                      ariaLabel="Selecionar Bloco ou Torre"
+                      size="md"
+                      value={block}
+                      onChange={setBlock}
+                      options={Array.from(new Set([...blockOptions, block].filter(Boolean))).map((b) => ({
+                        value: b,
+                        label: b,
+                      }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
+                      Vaga de Garagem (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={parkingSpot}
+                      onChange={(e) => setParkingSpot(e.target.value)}
+                      placeholder="Ex: G-12"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
+                      Área Privativa m² (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={squareMeters}
+                      onChange={(e) => setSquareMeters(e.target.value)}
+                      placeholder="Ex: 78"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {/* Nome Completo */}
               <div>
@@ -335,7 +494,7 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
               {/* E-mail */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
-                  E-mail de Acesso *
+                  {role === 'morador' ? 'E-mail de Acesso (opcional)' : 'E-mail de Acesso *'}
                 </label>
                 <input
                   type="email"
@@ -343,7 +502,7 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Ex: beatriz@condor.com.br"
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  required
+                  required={role !== 'morador'}
                 />
               </div>
 
@@ -362,23 +521,25 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
               </div>
 
               {/* Senha Provisória de 1º Acesso */}
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
-                  Senha Provisória de 1º Acesso (mín. 8 caracteres) *
-                </label>
-                <input
-                  type="text"
-                  minLength={8}
-                  value={initialPassword}
-                  onChange={(e) => setInitialPassword(e.target.value)}
-                  placeholder="Ex: Condor@2026"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  required
-                />
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Envie o e-mail e esta senha provisória ao morador/equipe para o 1º login (poderá ser alterada em Configurações → Perfil &amp; Foto).
-                </p>
-              </div>
+              {email.trim().length > 0 && (
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
+                    Senha Provisória de 1º Acesso (mín. 8 caracteres) *
+                  </label>
+                  <input
+                    type="text"
+                    minLength={8}
+                    value={initialPassword}
+                    onChange={(e) => setInitialPassword(e.target.value)}
+                    placeholder="Ex: Condor@2026"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    required
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Envie o e-mail e esta senha provisória ao morador/equipe para o 1º login (poderá ser alterada em Configurações → Perfil &amp; Foto).
+                  </p>
+                </div>
+              )}
 
               {/* Apartamento / Unidade */}
               <div>
@@ -405,7 +566,10 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
                   size="md"
                   value={block}
                   onChange={setBlock}
-                  options={blockOptions.map((b) => ({ value: b, label: b }))}
+                  options={Array.from(new Set([...blockOptions, block].filter(Boolean))).map((b) => ({
+                    value: b,
+                    label: b,
+                  }))}
                 />
               </div>
 
@@ -631,6 +795,8 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
                 )}
               </div>
             )}
+            </>
+            )}
           </div>
 
           {/* Fixed Footer */}
@@ -656,7 +822,11 @@ export const CreateUnitModal: React.FC<CreateUnitModalProps> = ({
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Confirmar e Cadastrar</span>
+                  <span>
+                    {occupancyMode === 'vacant'
+                      ? 'Cadastrar Apartamento Vazio'
+                      : 'Confirmar e Cadastrar'}
+                  </span>
                 </>
               )}
             </button>
