@@ -281,7 +281,7 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         {/* Seletor Proeminente de Condomínio (Sempre Visível no Topo) */}
-        <div className="relative shrink-0">
+        <div className="relative min-w-0 flex-1 sm:flex-initial">
           <button
             type="button"
             onClick={() => {
@@ -295,7 +295,7 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             aria-expanded={hasMultipleCondos ? condoSwitcherOpen : undefined}
             aria-label={`Condomínio ativo: ${currentCondominium?.name || 'Condomínio'}`}
-            className="h-10 sm:h-11 px-3 sm:px-3.5 bg-white dark:bg-slate-900 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-soft hover:border-emerald-400 dark:hover:border-emerald-700 transition flex items-center gap-2 max-w-[165px] sm:max-w-[240px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="h-10 sm:h-11 px-3 sm:px-3.5 bg-white dark:bg-slate-900 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-soft hover:border-emerald-400 dark:hover:border-emerald-700 transition flex items-center gap-2 w-full sm:w-auto max-w-full sm:max-w-[240px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             <span className="w-6 h-6 rounded-full bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <Building2 className="w-3.5 h-3.5" />
@@ -305,7 +305,7 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
             {hasMultipleCondos && (
               <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                className={`w-3.5 h-3.5 text-slate-400 shrink-0 ml-auto transition-transform ${
                   condoSwitcherOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -376,18 +376,26 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Omnibox Search Trigger (Opens Command Palette Ctrl+K) */}
+        {/* Omnibox Search Trigger — Compacto em sm, completo em md+ (evita sobrepor "?" no mobile) */}
         <button
           type="button"
           onClick={() => onOpenCommandPalette?.()}
           aria-label="Abrir busca rápida (Ctrl+K)"
-          className="relative flex-1 min-w-0 sm:max-w-sm lg:max-w-md h-10 sm:h-11 pl-3.5 sm:pl-4 pr-3 sm:pr-20 bg-white dark:bg-slate-900 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-soft hover:border-emerald-400 dark:hover:border-emerald-700 text-left flex items-center gap-2.5 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="hidden sm:flex md:hidden w-10 h-10 bg-white dark:bg-slate-900 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-soft hover:border-emerald-400 dark:hover:border-emerald-700 items-center justify-center text-slate-500 dark:text-slate-400 shrink-0 transition cursor-pointer"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenCommandPalette?.()}
+          aria-label="Abrir busca rápida (Ctrl+K)"
+          className="hidden md:flex relative flex-1 min-w-0 max-w-md h-11 pl-4 pr-20 bg-white dark:bg-slate-900 rounded-full border border-slate-200/80 dark:border-slate-800 shadow-soft hover:border-emerald-400 dark:hover:border-emerald-700 text-left items-center gap-2.5 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <span className="text-xs font-medium text-slate-400 dark:text-slate-500 truncate">
             {modulePlaceholders[activeTab] || 'Buscar no sistema...'}
           </span>
-          <kbd className="hidden sm:inline-flex items-center absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 select-none">
+          <kbd className="inline-flex items-center absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 select-none">
             Ctrl + K
           </kbd>
         </button>
