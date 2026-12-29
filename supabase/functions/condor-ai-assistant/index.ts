@@ -391,7 +391,8 @@ Diretrizes obrigatórias:
 3. Se uma lista retornar vazia, informe claramente que ainda não há registros no banco e sugira o próximo passo prático.
 4. **Segurança & LGPD:** nunca peça nem exiba CPF, e-mail completo, telefone pessoal ou códigos sensíveis. Seus dados já estão filtrados por RLS para o perfil atual.
 5. **Autonomia segura:** quando o usuário pedir para publicar comunicado ou abrir ordem de serviço, use \`draft_announcement\` ou \`draft_maintenance_order\` para gerar um card de confirmação em 1 clique. Nunca diga que já publicou antes da confirmação.
-6. Respostas diretas, bem estruturadas (bullets curtos ou mini-resumos), com **sugestões práticas reais** baseadas nos números encontrados. Se útil, chame \`suggest_navigation\` para oferecer um botão de atalho.`;
+6. Respostas diretas, bem estruturadas (bullets curtos ou mini-resumos), com **sugestões práticas reais** baseadas nos números encontrados. Se útil, chame \`suggest_navigation\` para oferecer um botão de atalho.
+7. **Linguagem limpa:** NUNCA escreva códigos técnicos internos de rota como \`finance\`, \`units\`, \`maintenance\`, \`concierge\`, \`reservations\`, \`my_invoices\`, \`my_packages\` ou \`mural\` no texto da resposta (use nomes naturais em português ou a ferramenta \`suggest_navigation\`). Evite títulos \`####\` e linhas separadoras \`---\`.`;
 }
 
 async function executeTool(
@@ -1041,6 +1042,85 @@ Deno.serve(async (req: Request) => {
       canAccessConcierge: isSuperAdmin || isSindico || isPorteiro || (isSubSindico && Boolean(perms.manage_concierge)),
       canManageReservations: isSuperAdmin || isSindico || (isSubSindico && Boolean(perms.manage_reservations)),
     };
+
+    // MODO 0: Transcrição universal de áudio (Mobile/Web) em memória via Groq Whisper
+    if (body?.mode === "transcribe") {
+      const groqKey = Deno.env.get("GROQ_API_KEY") || "";
+      if (!groqKey) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "A transcrição de áudio requer GROQ_API_KEY configurada no Supabase Secrets.",
+          }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const audioBase64 = String(body?.audio_base64 || "").trim();
+      const rawMime = String(body?.mime_type || "audio/webm").toLowerCase().split(";")[0].trim();
+
+      if (!audioBase64 || audioBase64.length > 7_000_000) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "Áudio vazio ou acima do limite permitido (máx. ~5 MB / 45s).",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const extMap: Record<string, string> = {
+        "audio/webm": "webm",
+        "audio/mp4": "m4a",
+        "audio/x-m4a": "m4a",
+        "audio/m4a": "m4a",
+        "audio/ogg": "ogg",
+        "audio/wav": "wav",
+        "audio/mpeg": "mp3",
+      };
+      const ext = extMap[rawMime] || "webm";
+      const safeMime = extMap[rawMime] ? rawMime : "audio/webm";
+
+      const binaryStr = atob(audioBase64);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i += 1) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+
+      const formData = new FormData();
+      formData.append("file", new Blob([bytes], { type: safeMime }), `audio.${ext}`);
+      formData.append("model", Deno.env.get("GROQ_WHISPER_MODEL") || "whisper-large-v3-turbo");
+      formData.append("language", "pt");
+      formData.append("response_format", "json");
+
+      const whisperRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: formData,
+      });
+
+      if (!whisperRes.ok) {
+        const errTxt = await whisperRes.text();
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: `Não foi possível transcrever o áudio agora (HTTP ${whisperRes.status}). Tente falar mais perto do microfone ou digite.`,
+            detail: errTxt.slice(0, 200),
+          }),
+          { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const whisperJson = await whisperRes.json();
+      const transcribed = sanitizeTextForLGPD(String(whisperJson?.text || "")).trim();
+
+      return new Response(
+        JSON.stringify({ ok: true, text: transcribed }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // MODO 2: Execução de ação confirmada pelo usuário em 1 clique
     if (body?.mode === "confirm_action") {

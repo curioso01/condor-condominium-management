@@ -119,4 +119,28 @@ export const aiAssistantService = {
 
     return { ok: true, message: String(data?.message || 'Ação executada com sucesso!') };
   },
+
+  async transcribeAudio(params: {
+    condominiumId: string;
+    audioBase64: string;
+    mimeType: string;
+  }): Promise<{ ok: boolean; text?: string; error?: string }> {
+    const { data, error } = await supabase.functions.invoke('condor-ai-assistant', {
+      body: {
+        mode: 'transcribe',
+        condominium_id: params.condominiumId,
+        audio_base64: params.audioBase64,
+        mime_type: params.mimeType,
+      },
+    });
+
+    if (error) {
+      return { ok: false, error: error.message || 'Falha ao enviar áudio para transcrição.' };
+    }
+    if (!data?.ok) {
+      return { ok: false, error: data?.error || 'Não foi possível transcrever o áudio.' };
+    }
+
+    return { ok: true, text: String(data?.text || '').trim() };
+  },
 };
