@@ -39,6 +39,15 @@ export interface AssistantResponse {
   error?: string;
 }
 
+function toFriendlyError(raw: unknown, fallback: string): string {
+  const msg = String(raw || '').trim();
+  if (!msg) return fallback;
+  if (/non-2xx|FunctionsHttpError|FunctionsFetchError|FunctionsRelayError|Failed to send a request|Edge Function/i.test(msg)) {
+    return fallback;
+  }
+  return msg;
+}
+
 export const aiAssistantService = {
   async sendMessage(params: {
     condominiumId: string;
@@ -66,7 +75,7 @@ export const aiAssistantService = {
         model: null,
         reply: '',
         toolsUsed: [],
-        error: error.message || 'Não foi possível conectar ao Condor AI agora.',
+        error: toFriendlyError(error.message, 'Não foi possível conectar ao Condor AI agora. Tente novamente em instantes.'),
       };
     }
 
@@ -77,7 +86,7 @@ export const aiAssistantService = {
         model: data?.model || null,
         reply: '',
         toolsUsed: [],
-        error: data.error,
+        error: toFriendlyError(data.error, 'Não foi possível processar sua mensagem agora.'),
       };
     }
 
@@ -105,10 +114,10 @@ export const aiAssistantService = {
     });
 
     if (error) {
-      return { ok: false, error: error.message || 'Falha ao executar ação confirmada.' };
+      return { ok: false, error: toFriendlyError(error.message, 'Falha ao executar ação confirmada. Tente novamente.') };
     }
     if (data?.error || !data?.ok) {
-      return { ok: false, error: data?.error || 'Não foi possível concluir a ação.' };
+      return { ok: false, error: toFriendlyError(data?.error, 'Não foi possível concluir a ação.') };
     }
 
     if (params.action.type === 'create_announcement') {
@@ -135,10 +144,10 @@ export const aiAssistantService = {
     });
 
     if (error) {
-      return { ok: false, error: error.message || 'Falha ao enviar áudio para transcrição.' };
+      return { ok: false, error: toFriendlyError(error.message, 'Falha ao enviar áudio para transcrição. Tente novamente ou digite.') };
     }
     if (!data?.ok) {
-      return { ok: false, error: data?.error || 'Não foi possível transcrever o áudio.' };
+      return { ok: false, error: toFriendlyError(data?.error, 'Não foi possível transcrever o áudio.') };
     }
 
     return { ok: true, text: String(data?.text || '').trim() };

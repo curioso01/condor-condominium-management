@@ -392,7 +392,104 @@ Diretrizes obrigatórias:
 4. **Segurança & LGPD:** nunca peça nem exiba CPF, e-mail completo, telefone pessoal ou códigos sensíveis. Seus dados já estão filtrados por RLS para o perfil atual.
 5. **Autonomia segura:** quando o usuário pedir para publicar comunicado ou abrir ordem de serviço, use \`draft_announcement\` ou \`draft_maintenance_order\` para gerar um card de confirmação em 1 clique. Nunca diga que já publicou antes da confirmação.
 6. Respostas diretas, bem estruturadas (bullets curtos ou mini-resumos), com **sugestões práticas reais** baseadas nos números encontrados. Se útil, chame \`suggest_navigation\` para oferecer um botão de atalho.
-7. **Linguagem limpa:** NUNCA escreva códigos técnicos internos de rota como \`finance\`, \`units\`, \`maintenance\`, \`concierge\`, \`reservations\`, \`my_invoices\`, \`my_packages\` ou \`mural\` no texto da resposta (use nomes naturais em português ou a ferramenta \`suggest_navigation\`). Evite títulos \`####\` e linhas separadoras \`---\`.`;
+7. **Linguagem limpa e sem código:** NUNCA escreva blocos de código (\`\`\`), JSON, XML, HTML, SQL, JavaScript/TypeScript, nomes de tabelas/colunas do banco, variáveis de ambiente, chaves de API, stack traces ou qualquer detalhe técnico do backend.
+8. **Proibido simular botões ou ferramentas no texto:** NUNCA escreva códigos internos de rota (\`finance\`, \`units\`, \`maintenance\`, \`concierge\`, \`reservations\`, \`my_invoices\`, \`my_packages\`, \`mural\`), nomes de ferramentas (\`suggest_navigation\`, \`draft_announcement\`, \`draft_maintenance_order\`, \`get_*\`), botões falsos entre colchetes como \`[Publicar comunicado]\` ou \`[Confirmar]\`, nem "Sugestão:" seguido de JSON. Para criar atalhos ou ações, chame exclusivamente a ferramenta apropriada sem reproduzir seus parâmetros no texto. Evite títulos \`####\` e linhas separadoras \`---\`.`;
+}
+
+function sanitizeAssistantReply(
+  raw: string,
+  allowedTabs: string[],
+  existingNav?: NavigationSuggestion,
+  hasPendingAction?: boolean
+): { text: string; navigationSuggestion?: NavigationSuggestion } {
+  let text = String(raw || "");
+  let rescuedNav: NavigationSuggestion | undefined = existingNav;
+
+  // 1. Tenta resgatar silenciosamente um eventual JSON de navegação vazado no texto
+  if (!rescuedNav) {
+    const jsonCandidates = text.match(/\{[^{}]*"(?:tab|label)"\s*:[^{}]*\}/gi) || [];
+    for (const candidate of jsonCandidates) {
+      try {
+        const parsed = JSON.parse(candidate);
+        const candTab = String(parsed?.tab || "").trim();
+        const candLabel = String(parsed?.label || "").trim().slice(0, 42);
+        if (candTab && allowedTabs.includes(candTab) && candLabel) {
+          rescuedNav = { tab: candTab as NavigationSuggestion["tab"], label: candLabel };
+          break;
+        }
+      } catch {
+        // Ignora JSON inválido
+      }
+    }
+  }
+
+  // 2. Remove blocos de código cercados por crases (fechados e não fechados)
+  text = text.replace(/```[\s\S]*?```/g, "");
+  text = text.replace(/```[a-zA-Z0-9_-]*[\s\S]*$/g, "");
+
+  // 3. Remove tags de tool-calling e tokens especiais de LLMs
+  text = text.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, "");
+  text = text.replace(/<function=[^>]*>[\s\S]*?<\/function>/gi, "");
+  text = text.replace(/<\|[^|]+\|>/g, "");
+
+  // 4. Remove objetos JSON soltos (até 2 níveis de aninhamento)
+  for (let i = 0; i < 2; i += 1) {
+    text = text.replace(/\{[^{}]*"[^"]+"\s*:[^{}]*\}/g, "");
+  }
+
+  // 5. Remove chamadas explícitas a funções internas
+  text = text.replace(
+    /\b(?:suggest_navigation|draft_announcement|draft_maintenance_order|get_condominium_overview|get_units_status|get_financial_summary|get_my_invoices|get_my_packages|get_packages_summary|get_common_areas_and_availability|get_reservations_and_areas|get_maintenance_orders|get_recent_announcements)\s*\([^)]*\)/gi,
+    ""
+  );
+
+  // 6. Remove botões fictícios entre colchetes em linha própria
+  text = text.replace(
+    /^\s*\[(?:Publicar comunicado|Publicar|Confirmar[^\]]*|Abrir [^\]]*|Enviar[^\]]*|Ver [^\]]*)\]\s*$/gim,
+    ""
+  );
+
+  // 7. Remove cabeçalhos órfãos antes de blocos removidos (ex.: "Sugestão:" no fim)
+  text = text.replace(
+    /(?:\n|^)\s*\*{0,2}(?:Sugestão|Atalho|Ação|JSON|Código)\*{0,2}\s*:\s*(?=\n*$)/gi,
+    ""
+  );
+  // Também remove linhas que contêm somente rótulo "Sugestão:" / "JSON:" após remoção
+  text = text.replace(
+    /^\s*\*{0,2}(?:Sugestão|Atalho|JSON|Código)\*{0,2}\s*:\s*$/gim,
+    ""
+  );
+
+  // 8. Remove linhas somente com crases, códigos internos de rota cercados por crases e crases soltas
+  text = text.replace(/^\s*`+\s*$/gm, "");
+  text = text.replace(
+    /`(?:overview|finance|units|concierge|reservations|maintenance|my_invoices|my_packages|mural)`/gi,
+    ""
+  );
+  text = text.replace(/`([^`]+)`/g, "$1");
+  text = text.replace(/`+/g, "");
+
+  // 9. Remove nomes de ferramentas internas que sobrem isolados
+  text = text.replace(
+    /\b(?:suggest_navigation|draft_announcement|draft_maintenance_order|get_condominium_overview|get_units_status|get_financial_summary|get_my_invoices|get_my_packages|get_packages_summary|get_common_areas_and_availability|get_reservations_and_areas|get_maintenance_orders|get_recent_announcements)\b/gi,
+    ""
+  );
+
+  // 10. Escudo LGPD + limpeza de espaços e quebras de linha
+  text = sanitizeTextForLGPD(text)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  if (!text) {
+    text = hasPendingAction
+      ? "Preparei a ação abaixo para você revisar e confirmar com 1 clique."
+      : rescuedNav
+      ? "Você pode acessar diretamente pelo atalho abaixo."
+      : "Concluí sua solicitação. Como posso ajudar agora?";
+  }
+
+  return { text, navigationSuggestion: rescuedNav };
 }
 
 async function executeTool(
@@ -1050,7 +1147,7 @@ Deno.serve(async (req: Request) => {
         return new Response(
           JSON.stringify({
             ok: false,
-            error: "A transcrição de áudio requer GROQ_API_KEY configurada no Supabase Secrets.",
+            error: "A transcrição de áudio está temporariamente indisponível. Você pode digitar sua mensagem normalmente.",
           }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
@@ -1103,11 +1200,11 @@ Deno.serve(async (req: Request) => {
 
       if (!whisperRes.ok) {
         const errTxt = await whisperRes.text();
+        console.error("[condor-ai] whisper error:", whisperRes.status, errTxt.slice(0, 200));
         return new Response(
           JSON.stringify({
             ok: false,
-            error: `Não foi possível transcrever o áudio agora (HTTP ${whisperRes.status}). Tente falar mais perto do microfone ou digite.`,
-            detail: errTxt.slice(0, 200),
+            error: "Não foi possível transcrever o áudio agora. Tente falar mais perto do microfone ou digite sua mensagem.",
           }),
           { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
@@ -1155,8 +1252,9 @@ Deno.serve(async (req: Request) => {
           .single();
 
         if (insErr) {
+          console.error("[condor-ai] announcement insert error:", insErr.message);
           return new Response(
-            JSON.stringify({ error: `Erro ao publicar comunicado: ${insErr.message}` }),
+            JSON.stringify({ error: "Não foi possível publicar o comunicado agora. Verifique suas permissões ou tente novamente." }),
             { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
           );
         }
@@ -1202,8 +1300,9 @@ Deno.serve(async (req: Request) => {
           .single();
 
         if (insErr) {
+          console.error("[condor-ai] maintenance insert error:", insErr.message);
           return new Response(
-            JSON.stringify({ error: `Erro ao abrir Ordem de Serviço: ${insErr.message}` }),
+            JSON.stringify({ error: "Não foi possível abrir a Ordem de Serviço agora. Tente novamente em instantes." }),
             { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
           );
         }
@@ -1243,7 +1342,7 @@ Deno.serve(async (req: Request) => {
           model: null,
           toolsUsed: [],
           reply:
-            "O **Condor AI** já está 100% instalado e conectado às ferramentas do condomínio! Para ativar as respostas em tempo real, cadastre a chave gratuita **`GROQ_API_KEY`** nos Secrets do Supabase (você também pode adicionar `OPENROUTER_API_KEY` como fallback e `GEMINI_API_KEY` no futuro para evoluir ao Caminho 3 sem mudar código).",
+            "O Condor AI está aguardando ativação pelo administrador do sistema. Tente novamente em breve.",
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -1281,11 +1380,11 @@ Deno.serve(async (req: Request) => {
     for (let step = 0; step < 4; step += 1) {
       const llmRes = await callLLMWithFailover(providerQueue, llmMessages, tools);
       if (!llmRes.ok || !llmRes.message) {
+        console.error("[condor-ai] failover exhausted:", llmRes.error);
         return new Response(
           JSON.stringify({
             configured: true,
             error: "Os provedores de IA atingiram o limite momentâneo ou estão indisponíveis. Tente novamente em alguns segundos.",
-            detail: llmRes.error,
           }),
           { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
@@ -1331,10 +1430,19 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    if (!finalReply) {
-      finalReply = pendingAction
-        ? "Preparei a ação abaixo para você revisar e confirmar com 1 clique."
-        : "Concluí a consulta, mas não recebi uma resposta textual do modelo. Tente reformular sua pergunta.";
+    const allowedTabs = ctx.isMorador
+      ? ["overview", "reservations", "my_invoices", "my_packages", "mural"]
+      : ["overview", "finance", "units", "concierge", "reservations", "maintenance", "mural"];
+
+    const sanitized = sanitizeAssistantReply(
+      finalReply,
+      allowedTabs,
+      navigationSuggestion,
+      Boolean(pendingAction)
+    );
+    finalReply = sanitized.text;
+    if (!navigationSuggestion && sanitized.navigationSuggestion) {
+      navigationSuggestion = sanitized.navigationSuggestion;
     }
 
     return new Response(
@@ -1350,8 +1458,9 @@ Deno.serve(async (req: Request) => {
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err: any) {
+    console.error("[condor-ai] unhandled error:", err);
     return new Response(
-      JSON.stringify({ error: err?.message || "Erro inesperado no Condor AI." }),
+      JSON.stringify({ error: "Ocorreu uma instabilidade momentânea no Condor AI. Tente novamente em instantes." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
