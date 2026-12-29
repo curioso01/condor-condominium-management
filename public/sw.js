@@ -5,13 +5,12 @@ const CACHE_NAME = 'condor-pwa-__BUILD_ID__';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.json',
-  '/favicon-32x32.png',
-  '/apple-touch-icon.png',
+  '/favicon-32x32-v2.png',
+  '/apple-touch-icon-v2.png',
   '/condor-emblem.png',
-  '/icons/icon-192x192.png',
-  '/icons/icon-512x512.png',
-  '/icons/icon-maskable-512x512.png'
+  '/icons/condor-icon-192-v2.png',
+  '/icons/condor-icon-512-v2.png',
+  '/icons/condor-icon-maskable-512-v2.png'
 ];
 
 // Install: pré-carrega recursos essenciais
@@ -49,6 +48,16 @@ self.addEventListener('fetch', (event) => {
   // Ignora requisições não-GET ou extensões de terceiros
   if (req.method !== 'GET') return;
   if (!req.url.startsWith(self.location.origin) && !req.url.includes('fonts.googleapis.com') && !req.url.includes('fonts.gstatic.com')) {
+    return;
+  }
+
+  // Manifest sempre Network-First sem cache antigo (força atualização de ícones no PWA instalado)
+  if (req.url.includes('/manifest.json')) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then((response) => response)
+        .catch(() => caches.match(req))
+    );
     return;
   }
 
@@ -128,8 +137,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192x192.png',
-      badge: '/favicon-32x32.png',
+      icon: '/icons/condor-icon-192-v2.png',
+      badge: '/favicon-32x32-v2.png',
       data: { url: payload.url || '/?mural=open' },
     })
   );
